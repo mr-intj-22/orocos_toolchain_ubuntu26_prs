@@ -1,0 +1,4 @@
+module Laser {
+    typedef sequence<octet> Data;
+
+};

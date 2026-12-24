@@ -1,0 +1,12 @@
+name "RTT"
+
+self.default_task_superclass = false
+
+external_task_context "TaskContext" do
+    abstract
+    root_model
+
+    toplevel_states 'INIT', 'PRE_OPERATIONAL', 'FATAL_ERROR', 'EXCEPTION', 'STOPPED',
+        'RUNNING', 'RUNTIME_ERROR'
+end
+

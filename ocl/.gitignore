@@ -1,0 +1,11 @@
+build*
+install
+.cproject
+.project
+.settings
+.tb_history
+*patch
+*~
+orocos-ocl.cmake
+lib
+**pc

@@ -1,0 +1,14 @@
+cmake_minimum_required(VERSION 2.6)
+
+project(orogen)
+find_package(Ruby REQUIRED)
+
+install(DIRECTORY bin/ DESTINATION bin 
+  PATTERN "bin/*"
+  PERMISSIONS OWNER_EXECUTE OWNER_WRITE OWNER_READ
+  GROUP_EXECUTE GROUP_READ WORLD_EXECUTE WORLD_READ)
+
+string(REGEX REPLACE ".*(lib|share)(32|64)?/?" "\\1/" RUBY_EXTENSIONS_INSTALL_DIR ${RUBY_ARCH_DIR})
+string(REGEX REPLACE ".*(lib|share)(32|64)?/?" "\\1/" RUBY_LIBRARY_INSTALL_DIR ${RUBY_RUBY_LIB_PATH})
+install(DIRECTORY lib/ DESTINATION ${RUBY_LIBRARY_INSTALL_DIR} )
+install(FILES package.xml DESTINATION share/orogen)

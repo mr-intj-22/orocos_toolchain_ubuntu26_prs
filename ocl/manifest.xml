@@ -1,0 +1,21 @@
+<package>
+  <description brief="Orocos component library">
+    This package contains standard components for the Orocos Toolchain
+  </description>
+  <license>LGPL v2</license>
+  <url>http://www.orocos.org/ocl</url>
+
+  <author>OCL Development Team</author>
+
+  <rosdep name="libncurses-dev" />
+  <rosdep name="libreadline-dev" />
+  <depend package="log4cpp" />
+  <rosdep name="lua-dev" />
+  <rosdep name="netcdf" />
+  <depend package="rtt" />
+
+  <export>
+    <cpp cflags="-I${prefix}/install/include/orocos" lflags="-L${prefix}/lib"/>
+  </export>
+
+</package>
