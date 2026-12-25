@@ -3,21 +3,27 @@
 # through the same HTTP interface the web page uses and checks the result.
 #
 #   test.sh [port]           default port: 8766
+#   test.sh [port] corba     the same checks on the two-process deployment
+#                            over CORBA (run_corba.sh instead of run.sh)
 #
 # Needs the toolchain environment, like run.sh, plus python3. Prints one line
 # per check and a SUMMARY line; the exit code is the number of failed checks.
 
 here=$(cd "$(dirname "$0")" && pwd)
 port=${1:-8766}
+launcher=run.sh
+[ "$2" = corba ] && launcher=run_corba.sh
 work=$(mktemp -d)
-( cd "$work" && exec "$here/run.sh" "$port" > "$work/app.log" 2>&1 ) &
+( cd "$work" && exec "$here/$launcher" "$port" > "$work/app.log" 2>&1 ) &
 pid=$!
-trap 'kill -INT $pid 2>/dev/null; sleep 1; kill -KILL $pid 2>/dev/null; wait $pid 2>/dev/null' EXIT
+# INT stops a deployer; a shell script started in the background ignores INT, so
+# run_corba.sh gets TERM, on which it stops its processes
+trap 'kill -INT $pid 2>/dev/null; sleep 1; kill -TERM $pid 2>/dev/null; wait $pid 2>/dev/null' EXIT
 
-python3 - "$port" "$work" <<'PY'
-import json, sys, time, urllib.request
+python3 - "$port" "$work" "$launcher" <<'PY'
+import glob, json, os, sys, time, urllib.request
 
-port, work = sys.argv[1], sys.argv[2]
+port, work, corba = sys.argv[1], sys.argv[2], sys.argv[3] == "run_corba.sh"
 base = "http://127.0.0.1:%s" % port
 passed = failed = 0
 
@@ -70,6 +76,15 @@ for _ in range(100):                       # wait for the server
 check(s is not None, "application started and answers on %s/state" % base)
 if s is None:
     print("SUMMARY %d passed, %d failed" % (passed, failed)); sys.exit(1)
+
+if corba:
+    print("== two processes over CORBA")
+    def pid_of(name):
+        for line in open(work + "/app.log"):
+            if "processes:" in line: return int(line.split(name)[1].split()[0].rstrip(",;"))
+    sensors, fusion = pid_of("imu_sensors"), pid_of("imu_fusion")
+    check(sensors and fusion and sensors != fusion and os.path.exists("/proc/%d" % sensors) and os.path.exists("/proc/%d" % fusion),
+          "sensors and filters run in two processes (pids %s and %s)" % (sensors, fusion))
 
 print("== page")
 check("IMU / AHRS test application" in get("/"), "the page is served")
@@ -198,11 +213,11 @@ print("INFO  %-52s %10s %10s" % ("", "Mahony", "Madgwick"))
 for what, a, b, unit in table:
     print("INFO  %-52s %10.2f %10.2f  %s" % (what, a, b, unit))
 
-try:
-    errors = [l for l in open(work + "/orocos.log") if "ERROR" in l or "CRITICAL" in l or "FATAL" in l]
-except IOError:
-    errors = ["no orocos.log"]
-check(not errors, "no errors in the Orocos log" + ("" if not errors else ": " + errors[0].strip()[:120]))
+logs = glob.glob(work + "/orocos.log") + glob.glob(work + "/*/orocos.log")
+errors = [l for name in logs for l in open(name) if "ERROR" in l or "CRITICAL" in l or "FATAL" in l]
+if len(logs) != (2 if corba else 1): errors.append("expected %d orocos.log, found %d" % (2 if corba else 1, len(logs)))
+check(not errors, "no errors in the Orocos log%s" % ("s of both processes" if corba else "")
+      + ("" if not errors else ": " + errors[0].strip()[:120]))
 
 print("SUMMARY %d passed, %d failed" % (passed, failed))
 sys.exit(failed)
