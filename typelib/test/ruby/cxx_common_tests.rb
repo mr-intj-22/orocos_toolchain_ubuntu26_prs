@@ -81,7 +81,7 @@ module CXXCommonTests
                 if File.file?(opaques)
                     reg.import(opaques, 'tlb')
                 end
-                loader.load(reg, file, 'c', importer_options)
+                loader.load(reg, file, 'c', **importer_options)
 
                 importer_specific_tlb = "#{tlb}.#{loader_name}"
                 has_specific_tlb = File.file?(importer_specific_tlb)
