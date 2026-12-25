@@ -2,7 +2,7 @@
 
 # This policy indicates that the code below is cmake 2.6 compliant. This is necessary
 # To properly escape the add_definitions arguments.
-cmake_policy(VERSION 2.6)
+cmake_policy(VERSION 3.5)
 
 <% typekit_deps = typekit.plugin('typelib').dependencies %>
 <%= Generation.cmake_pkgconfig_require(typekit_deps, 'typelib') %>

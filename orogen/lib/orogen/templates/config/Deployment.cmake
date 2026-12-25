@@ -16,16 +16,17 @@ if(service_discovery_FOUND)
     link_directories(${service_discovery_LIBRARY_DIRS})
 endif()
 
-find_package(Boost REQUIRED COMPONENTS system program_options)
+# Boost.System is header-only since Boost 1.69 and has no library any more
+find_package(Boost REQUIRED COMPONENTS program_options OPTIONAL_COMPONENTS system)
 include_directories(${Boost_INCLUDE_DIRS})
 link_directories(${Boost_LIBRARY_DIRS})
 
 add_definitions(-DRTT_COMPONENT)
 add_executable(<%= deployer.name %> ${CMAKE_CURRENT_SOURCE_DIR}/<%= Generation::AUTOMATIC_AREA_NAME %>/main-<%= deployer.name %>.cpp)
 <% if project.typekit %>
-target_link_libraries(<%= deployer.name %> <%= project.name %>-typekit-${OROCOS_TARGET})
+target_link_libraries(<%= deployer.name %> <%= project.name %>-typekit)
 <% deployer.transports.each do |transport_name| %>
-target_link_libraries(<%= deployer.name %> <%= project.name %>-transport-<%= transport_name %>-${OROCOS_TARGET})
+target_link_libraries(<%= deployer.name %> <%= project.name %>-transport-<%= transport_name %>)
 <% end %>
 <% end %>
 
@@ -33,7 +34,7 @@ if(service_discovery_FOUND)
     target_link_libraries(<%= deployer.name %> ${service_discovery_LIBRARIES})
 endif()
 
-target_link_libraries(<%= deployer.name %> ${Boost_PROGRAM_OPTIONS_LIBRARIES} ${Boost_SYSTEM_LIBRARIES})
+target_link_libraries(<%= deployer.name %> ${Boost_LIBRARIES})
 
 <% deployer.each_needed_global_cpp_initializer do |init| %>
 <%= ERB.new(init.deployment_cmake).result(binding) %>

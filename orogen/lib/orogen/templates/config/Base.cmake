@@ -45,7 +45,9 @@ endif()
 option(WITH_RPATH "enables or disables embedding RPath information in binaries" ON)
 if(WITH_RPATH)
     include(RPATHHandling)
-    CMAKE_USE_FULL_RPATH("${CMAKE_INSTALL_PREFIX}/lib:${CMAKE_INSTALL_PREFIX}/lib/orocos:${CMAKE_INSTALL_PREFIX}/lib/orocos/types")
+    # orocos_typekit() installs the typekit and its transports in
+    # lib/orocos/<target>/<project>/types
+    CMAKE_USE_FULL_RPATH("${CMAKE_INSTALL_PREFIX}/lib:${CMAKE_INSTALL_PREFIX}/lib/orocos:${CMAKE_INSTALL_PREFIX}/lib/orocos/types:${CMAKE_INSTALL_PREFIX}/lib/orocos/${OROCOS_TARGET}/<%= project.name %>/types")
 endif(WITH_RPATH)
 
 # Set the build type to debug by default
@@ -69,6 +71,9 @@ ENDIF ( DOXYGEN_FOUND )
 
 # First, we need the Orocos::RTT, and optionally the CORBA part
 orogen_pkg_check_modules(OrocosRTT REQUIRED "orocos-rtt-${OROCOS_TARGET}>=2.1.0")
+# The typekit templates use the RTT CMake macros (orocos_typekit, ...)
+find_package(OROCOS-RTT 2 REQUIRED)
+include(${OROCOS-RTT_USE_FILE})
 
 # Add generic include directories
 INCLUDE_DIRECTORIES(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})

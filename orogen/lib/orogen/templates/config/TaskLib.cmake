@@ -32,7 +32,7 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 <% if project.typekit %>
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/typekit)
 list(APPEND <%= project.name.upcase %>_TASKLIB_DEPENDENT_LIBRARIES 
-    <%= project.name %>-typekit-${OROCOS_TARGET})
+    <%= project.name %>-typekit)
 <% end %>
 
 <%= dependencies = project.tasklib_dependencies

@@ -6,10 +6,12 @@
 <% if typekit.standalone? %>
 if(NOT ${PROJECT_NAME} STREQUAL "<%= typekit.name %>")
   project("<%= typekit.name %>-typekit")
-  cmake_minimum_required(VERSION 2.6)
+  cmake_minimum_required(VERSION 3.5)
 endif()
 
 SET (CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/config")
+# Defines orogen_pkg_check_modules(), used by the transports
+include(OrogenPkgCheckModules)
 
 # In Orogen components, the build target is specified at generation time
 # But we allow to override in case of typegen/USE_OROCOS_RTT:
