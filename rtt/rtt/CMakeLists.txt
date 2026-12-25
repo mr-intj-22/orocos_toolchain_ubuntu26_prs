@@ -19,6 +19,7 @@ OPTION(ORO_OS_USE_BOOST_THREAD "Use the Boost.Thread library. Currently only the
 if (ORO_OS_USE_BOOST_THREAD)
   # Look for boost threads
   find_package(Boost 1.36 COMPONENTS thread date_time REQUIRED)
+  ORO_RESOLVE_BOOST_LIBRARIES(thread date_time)
 
   if (NOT Boost_THREAD_FOUND)
     message(SEND_ERROR "ORO_OS_USE_BOOST_THREAD turned on, but Boost thread library is not installed or wrong version.")

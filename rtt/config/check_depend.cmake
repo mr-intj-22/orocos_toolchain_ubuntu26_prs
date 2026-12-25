@@ -58,6 +58,38 @@ OPTION(ORO_NO_EMIT_CORBA_IOR "Do not emit CORBA IORs if name service not used" O
 # exists in recent releases (e.g. 1.90 on Ubuntu 26.04), so it is optional.
 find_package(Boost 1.38 COMPONENTS filesystem unit_test_framework thread serialization OPTIONAL_COMPONENTS system)
 
+# The Boost CMake package reports its libraries as imported targets
+# (Boost::filesystem, ...). RTT writes these variables into its exported CMake
+# and pkg-config files, where a target name means nothing to the consumer, so
+# turn them back into plain library file names, as the old FindBoost did.
+macro(ORO_RESOLVE_BOOST_LIBRARIES)
+  foreach(_oro_comp ${ARGN})
+    string(TOUPPER ${_oro_comp} _oro_COMP)
+    foreach(_oro_var Boost_${_oro_COMP}_LIBRARY Boost_${_oro_COMP}_LIBRARIES)
+      set(_oro_resolved)
+      foreach(_oro_lib ${${_oro_var}})
+        if(TARGET ${_oro_lib})
+          set(_oro_loc)
+          string(TOUPPER "${CMAKE_BUILD_TYPE}" _oro_BUILD_TYPE)
+          foreach(_oro_prop IMPORTED_LOCATION_${_oro_BUILD_TYPE} IMPORTED_LOCATION_RELEASE
+                            IMPORTED_LOCATION_NOCONFIG IMPORTED_LOCATION IMPORTED_LOCATION_DEBUG)
+            if(NOT _oro_loc)
+              get_target_property(_oro_loc ${_oro_lib} ${_oro_prop})
+            endif()
+          endforeach()
+          if(_oro_loc)
+            list(APPEND _oro_resolved ${_oro_loc})
+          endif()
+        else()
+          list(APPEND _oro_resolved ${_oro_lib})
+        endif()
+      endforeach()
+      set(${_oro_var} ${_oro_resolved})
+    endforeach()
+  endforeach()
+endmacro()
+ORO_RESOLVE_BOOST_LIBRARIES(filesystem system unit_test_framework thread serialization)
+
 # Look for boost
 if ( PLUGINS_ENABLE )
   if (NOT Boost_FILESYSTEM_FOUND)
@@ -194,6 +226,7 @@ if(OROCOS_TARGET STREQUAL "gnulinux")
   set(OS_HAS_TLSF TRUE)
 
   find_package(Boost 1.36 COMPONENTS thread )
+  ORO_RESOLVE_BOOST_LIBRARIES(thread)
   find_package(Pthread REQUIRED)
 
   include(CheckLibraryExists)
