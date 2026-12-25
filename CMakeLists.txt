@@ -113,7 +113,15 @@ function(build_external_project project)
   set(${project}_BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR}/${project})
   set(${project}_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${project})
 
-  if(IS_GIT)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${project}/CMakeLists.txt")
+    # The sources are already part of this tree (this repository carries the
+    # packages as plain directories instead of git submodules): build in place.
+    set(DOWNLOAD_AND_UPDATE_OPTIONS
+      DOWNLOAD_COMMAND ""
+      UPDATE_COMMAND ""
+    )
+
+  elseif(IS_GIT)
     # Use the submodules...
     set(DOWNLOAD_AND_UPDATE_OPTIONS
       DOWNLOAD_COMMAND
