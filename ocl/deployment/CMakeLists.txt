@@ -4,7 +4,7 @@ IF ( BUILD_DEPLOYMENT )
 
   find_package(RTTPlugin REQUIRED rtt-marshalling rtt-scripting)
   
-  find_package(Boost 1.36 REQUIRED filesystem system)
+  find_package(Boost 1.36 REQUIRED filesystem OPTIONAL_COMPONENTS system)
 
     # This gathers all the .cpp files into the variable 'SRCS'
     SET( HPPS DeploymentComponent.hpp )
