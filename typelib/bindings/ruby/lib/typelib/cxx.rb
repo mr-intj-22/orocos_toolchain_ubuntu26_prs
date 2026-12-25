@@ -117,8 +117,10 @@ module Typelib
             cxx_importer.load(registry, file, kind, **options)
         end
 
-        def self.preprocess(files, kind, options)
-            loader.preprocess(files, kind, options)
+        def self.preprocess(files, kind, options = Hash.new, **kw_options)
+            # Accept the options as a hash or as keywords: Ruby 3 no longer
+            # converts between the two implicitly.
+            loader.preprocess(files, kind, **options, **kw_options)
         end
 
         Registry::TYPE_HANDLERS['c'] = method(:load)
