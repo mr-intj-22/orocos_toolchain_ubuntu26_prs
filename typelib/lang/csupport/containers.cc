@@ -74,7 +74,7 @@ void Vector::setElement(void* ptr, int idx, Typelib::Value value) const
     std::vector<uint8_t>* vector_ptr =
         reinterpret_cast< std::vector<uint8_t>* >(ptr);
     Typelib::copy(
-        Value(&(*vector_ptr)[idx * getIndirection().getSize()], getIndirection()),
+        Value((vector_ptr->data() + (idx * getIndirection().getSize())), getIndirection()),
         value);
 }
 
@@ -82,7 +82,7 @@ Typelib::Value Vector::getElement(void* ptr, int idx) const
 {
     std::vector<uint8_t>* vector_ptr =
         reinterpret_cast< std::vector<uint8_t>* >(ptr);
-    return Value(&(*vector_ptr)[idx * getIndirection().getSize()], getIndirection());
+    return Value((vector_ptr->data() + (idx * getIndirection().getSize())), getIndirection());
 }
 
 long Vector::getNaturalSize() const
@@ -113,7 +113,7 @@ void Vector::resize(std::vector<uint8_t>* ptr, size_t new_size) const
     {
         // Need to destroy the elements that are at the end of the container
         for (size_t i = new_raw_size; i < old_raw_size; i += element_size)
-            Typelib::destroy(&(*ptr)[i], element_layout);
+            Typelib::destroy((ptr->data() + (i)), element_layout);
     }
 
 
@@ -126,9 +126,9 @@ void Vector::resize(std::vector<uint8_t>* ptr, size_t new_size) const
         size_t copy_raw_size = std::min(old_raw_size, new_raw_size);
         for (size_t i = 0; i < copy_raw_size; i += element_size)
         {
-            Typelib::init(&new_buffer[i], element_layout);
-            Typelib::copy(&new_buffer[i], &(*ptr)[i], element_layout);
-            Typelib::destroy(&(*ptr)[i], element_layout);
+            Typelib::init((new_buffer.data() + i), element_layout);
+            Typelib::copy((new_buffer.data() + i), (ptr->data() + (i)), element_layout);
+            Typelib::destroy((ptr->data() + (i)), element_layout);
         }
         ptr->swap(new_buffer);
     }
@@ -137,7 +137,7 @@ void Vector::resize(std::vector<uint8_t>* ptr, size_t new_size) const
     {
         // Need to initialize the new elements at the end of the container
         for (size_t i = old_raw_size; i < new_raw_size; i += element_size)
-            Typelib::init(&(*ptr)[i], element_layout);
+            Typelib::init((ptr->data() + (i)), element_layout);
     }
 }
 
@@ -152,7 +152,7 @@ void Vector::push(void* ptr, Value v) const
     size_t size = getElementCount(ptr);
     resize(vector_ptr, size + 1);
     Typelib::copy(
-            Value(&(*vector_ptr)[size * getIndirection().getSize()], getIndirection()),
+            Value((vector_ptr->data() + (size * getIndirection().getSize())), getIndirection()),
             v);
 }
 
@@ -167,7 +167,7 @@ bool Vector::erase(void* ptr, Value v) const
     size_t   element_size  = element_t.getSize();
     size_t   element_count = getElementCount(vector_ptr);
 
-    uint8_t* base_ptr = &(*vector_ptr)[0];
+    uint8_t* base_ptr = vector_ptr->data();
 
     for (size_t i = 0; i < element_count; ++i)
     {
@@ -206,8 +206,8 @@ bool Vector::compare(void* ptr, void* other) const
     if (element_count != getElementCount(b_ptr))
         return false;
 
-    uint8_t* base_a = &(*a_ptr)[0];
-    uint8_t* base_b = &(*b_ptr)[0];
+    uint8_t* base_a = a_ptr->data();
+    uint8_t* base_b = b_ptr->data();
     for (size_t i = 0; i < element_count; ++i)
     {
         /// !!! We don't use element_layout here as comparing requires a
@@ -237,8 +237,8 @@ void Vector::copy(std::vector<uint8_t>* dst_ptr, size_t dst_idx, std::vector<uin
 {
     Type const& element_t = getIndirection();
     size_t element_size = element_t.getSize();
-    uint8_t* base_src = &(*src_ptr)[src_idx * element_size];
-    uint8_t* base_dst = &(*dst_ptr)[dst_idx * element_size];
+    uint8_t* base_src = (src_ptr->data() + (src_idx * element_size));
+    uint8_t* base_dst = (dst_ptr->data() + (dst_idx * element_size));
     if (isElementMemcpy())
     {
         if (dst_ptr == src_ptr)
@@ -262,7 +262,7 @@ bool Vector::visit(void* ptr, ValueVisitor& visitor) const
 {
     std::vector<uint8_t>* vector_ptr =
         reinterpret_cast< std::vector<uint8_t>* >(ptr);
-    uint8_t* base = &(*vector_ptr)[0];
+    uint8_t* base = vector_ptr->data();
     size_t   element_size  = getIndirection().getSize();
     size_t   element_count = getElementCount(vector_ptr);
     const Type &indirect(getIndirection());
@@ -282,7 +282,7 @@ void Vector::delete_if_impl(void* ptr, DeleteIfPredicate& pred) const
     Type const&  element_t = getIndirection();
     size_t   element_size  = element_t.getSize();
 
-    uint8_t* base = &(*vector_ptr)[0];
+    uint8_t* base = vector_ptr->data();
     for (size_t i = 0; i < element_count; )
     {
         uint8_t* element_ptr = base + i * element_size;
@@ -309,7 +309,7 @@ Container::MarshalOps::const_iterator Vector::dump(
     {
         // optimize a bit: do a huge memcpy if possible
         size_t size       = *(++it) * element_count;
-        stream.write(&(*vector_ptr)[0], size);
+        stream.write(vector_ptr->data(), size);
         return begin + 2;
     }
     else
@@ -319,7 +319,7 @@ Container::MarshalOps::const_iterator Vector::dump(
         for (size_t i = 0; i < element_count; ++i)
         {
             boost::tie(in_offset, it_end) = ValueOps::dump(
-                    &(*vector_ptr)[i * getIndirection().getSize()], 0,
+                    (vector_ptr->data() + (i * getIndirection().getSize())), 0,
                     stream, begin, end);
         }
         return it_end;
@@ -342,7 +342,7 @@ Container::MarshalOps::const_iterator Vector::load(
     if (isElementMemcpy())
     {
         size_t size       = *(++it) * element_count;
-        stream.read(&(*vector_ptr)[0], size);
+        stream.read(vector_ptr->data(), size);
         return begin + 2;
     }
     else
@@ -352,7 +352,7 @@ Container::MarshalOps::const_iterator Vector::load(
         for (size_t i = 0; i < element_count; ++i)
         {
             boost::tie(out_offset, it_end) =
-                ValueOps::load(&(*vector_ptr)[i * element_size], 0,
+                ValueOps::load((vector_ptr->data() + (i * element_size)), 0,
                     stream, begin, end);
         }
         return it_end;
@@ -494,8 +494,8 @@ Container::MarshalOps::const_iterator String::load(
 
     std::vector<uint8_t> buffer;
     buffer.resize(element_count);
-    stream.read(&buffer[0], element_count);
-    (*string_ptr).append(reinterpret_cast<const char*>(&buffer[0]), element_count);
+    stream.read(buffer.data(), element_count);
+    (*string_ptr).append(reinterpret_cast<const char*>(buffer.data()), element_count);
     return begin + 2;
 }
 void String::delete_if_impl(void* ptr, DeleteIfPredicate& pred) const
