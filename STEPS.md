@@ -260,3 +260,14 @@ they were run; `$DEPS` is the local dependency prefix described in step 4.
 - A test failure that was the test's fault: it asked the body to level while
   the previous turn command was still held, which cancels levelling.
 - Result: `test.sh` 55 of 55 checks, three runs in a row, with `SCHED_FIFO`.
+
+## 17. Filter rate
+
+- The filters used to wake up and publish on every sample of every sensor,
+  about 1050 times per second (800 + 200 + 50), a quarter of the outputs
+  without a new gyro step. Now they publish once per sample of the gyro in
+  use: 800 Hz, or 200 Hz when imu_a has taken over. Readings of the other
+  sensors are folded in as corrections and go out with the next gyro step.
+- Result: `test.sh` 56 of 56 checks, three runs in a row; both filters
+  measure 800.0 Hz, and 200.0 Hz on imu_a alone. Accuracy unchanged within
+  run-to-run variation.
