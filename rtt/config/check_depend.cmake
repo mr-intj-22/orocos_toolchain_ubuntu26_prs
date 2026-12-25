@@ -54,12 +54,14 @@ OPTION(ORO_NO_EMIT_CORBA_IOR "Do not emit CORBA IORs if name service not used" O
 
 # Look for boost We look up all components in one place because this macro does
 # not support multiple invocations in some CMake versions.
-find_package(Boost 1.38 COMPONENTS filesystem system unit_test_framework thread serialization)
+# Boost.System is header-only since Boost 1.69 and its stub library no longer
+# exists in recent releases (e.g. 1.90 on Ubuntu 26.04), so it is optional.
+find_package(Boost 1.38 COMPONENTS filesystem unit_test_framework thread serialization OPTIONAL_COMPONENTS system)
 
 # Look for boost
 if ( PLUGINS_ENABLE )
-  if (NOT Boost_FILESYSTEM_FOUND OR NOT Boost_SYSTEM_FOUND)
-    message(SEND_ERROR "Plugins require Boost Filesystem and System libraries, but they were not found.")
+  if (NOT Boost_FILESYSTEM_FOUND)
+    message(SEND_ERROR "Plugins require the Boost Filesystem library, but it was not found.")
   endif()
   list(APPEND OROCOS-RTT_INCLUDE_DIRS ${Boost_FILESYSTEM_INCLUDE_DIRS} ${Boost_SYSTEM_INCLUDE_DIRS} ${Boost_SERIALIZATION_INCLUDE_DIRS})
   list(APPEND OROCOS-RTT_LIBRARIES ${Boost_FILESYSTEM_LIBRARIES} ${Boost_SYSTEM_LIBRARIES} ${Boost_SERIALIZATION_LIBRARIES}) 
