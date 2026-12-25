@@ -271,3 +271,23 @@ they were run; `$DEPS` is the local dependency prefix described in step 4.
 - Result: `test.sh` 56 of 56 checks, three runs in a row; both filters
   measure 800.0 Hz, and 200.0 Hz on imu_a alone. Accuracy unchanged within
   run-to-run variation.
+
+## 18. IMU / AHRS application over CORBA
+
+- Added a second deployment of the test application: body and sensors in one
+  `deployer-corba` process, filters and monitor in another, with a private
+  omniNames. `run_corba.sh` starts it, `test.sh <port> corba` tests it. No
+  component code changed.
+- The first runs crashed in the filters with "stack smashing detected". Not a
+  fault of the application or of RTT: my build directory was an incremental
+  one, and four object files of the generated typekit and its CORBA transport
+  were still compiled against the message header from before the
+  magnetometer change, with a larger `ImuSample`. In one process the stale
+  transport was never used, so it went unnoticed. A build from scratch works.
+  Worth knowing: after changing a message header, the typekit that typegen
+  generates is not reliably rebuilt by `make`; build it from scratch.
+- Two smaller things: RTT registers components under `TaskContexts/` in the
+  naming service, and a shell script started in the background ignores INT,
+  so the test stops the launcher with TERM.
+- Result: 57 of 57 checks over CORBA, twice; 56 of 56 in one process, from
+  the same clean build.
