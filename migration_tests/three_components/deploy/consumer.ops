@@ -1,0 +1,5 @@
+// Deployment of the consumer process. Run with:
+//   deployer-corba-gnulinux --DeployerName consumer_deployer -s consumer.ops
+import("mig_test")
+loadComponent("consumer", "MigTest::Consumer")
+server("consumer", true)
