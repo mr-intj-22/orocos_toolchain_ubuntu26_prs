@@ -1,0 +1,18 @@
+# oroGen project: one task with a property, an operation and two ports that
+# carry a user-defined struct. Generate and build with
+#
+#   orogen --corba --transports=corba,typelib mig_orogen.orogen
+#   mkdir build && cd build && cmake .. -DCMAKE_INSTALL_PREFIX=<prefix> && make install
+#
+# tasks/Task.hpp and tasks/Task.cpp hold the hand-written part; everything else
+# is generated.
+name "mig_orogen"
+import_types_from "mig_orogen_types.hpp"
+
+task_context "Task" do
+    property "gain", "double", 2.0
+    input_port "in", "/mig_orogen/Sample"
+    output_port "out", "/mig_orogen/Sample"
+    operation("scale").returns("double").argument("x", "double")
+    port_driven "in"
+end

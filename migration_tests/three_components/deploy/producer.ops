@@ -1,0 +1,5 @@
+// Deployment of the producer process. Run with:
+//   deployer-corba-gnulinux --DeployerName producer_deployer -s producer.ops
+import("mig_test")
+loadComponent("producer", "MigTest::Producer")
+server("producer", true)
