@@ -1,0 +1,95 @@
+// Deployment of the IMU / AHRS test application. Run with run.sh, or
+//   deployer-gnulinux -s imu_ahrs.ops
+//
+//   body (1 kHz) --state--> imu_a (200 Hz) --sample--\
+//        ^            \---> imu_b (800 Hz) --sample---+--> ahrs --estimate--> monitor
+//        '------------------ rate_command ---------------------------------- (web page)
+//
+// All components of the measurement chain ask for the real-time scheduler
+// (SCHED_FIFO). Without the permission to use it (ulimit -r) RTT falls back
+// to the normal scheduler and says so; the page shows what each thread got.
+
+import("imu_ahrs")
+
+loadComponent("body",    "imu_ahrs::BodySim")
+loadComponent("imu_a",   "imu_ahrs::ImuSim")
+loadComponent("imu_b",   "imu_ahrs::ImuSim")
+loadComponent("ahrs",    "imu_ahrs::MahonyAhrs")
+loadComponent("monitor", "imu_ahrs::WebMonitor")
+
+// ---- activities: period [s], priority, scheduler
+// body 1 kHz, imu_a 200 Hz, imu_b 800 Hz. ahrs has no period: it runs when a
+// sample arrives. monitor runs at 100 Hz and is not real-time.
+setActivity("body",    0.001,   90, ORO_SCHED_RT)
+setActivity("imu_a",   0.005,   80, ORO_SCHED_RT)
+setActivity("imu_b",   0.00125, 80, ORO_SCHED_RT)
+setActivity("ahrs",    0.0,     70, ORO_SCHED_RT)
+setActivity("monitor", 0.01,     0, ORO_SCHED_OTHER)
+
+// ---- imu_a: slow 9-axis unit of consumer grade.
+// Noisy gyro with a large bias, wide range and therefore coarse steps, and a
+// magnetometer with some offset left after calibration.
+imu_a.has_mag            = true
+imu_a.gyro_noise_dps     = 0.15
+imu_a.gyro_bias_dps      = array(0.8, -1.1, 0.5)
+imu_a.gyro_bias_walk_dps = 0.01
+imu_a.gyro_range_dps     = 2000.0
+imu_a.accel_noise        = 0.04
+imu_a.accel_bias         = array(0.12, -0.08, 0.15)
+imu_a.accel_range_g      = 16.0
+imu_a.mag_noise_ut       = 0.6
+imu_a.mag_bias_ut        = array(0.8, -0.5, 0.3)
+imu_a.seed               = 11
+
+// ---- imu_b: fast 6-axis unit of industrial grade.
+// Quiet gyro with a small bias and a narrow range, no magnetometer.
+imu_b.has_mag            = false
+imu_b.gyro_noise_dps     = 0.04
+imu_b.gyro_bias_dps      = array(0.10, -0.15, 0.08)
+imu_b.gyro_bias_walk_dps = 0.002
+imu_b.gyro_range_dps     = 500.0
+imu_b.accel_noise        = 0.015
+imu_b.accel_bias         = array(0.02, 0.03, -0.02)
+imu_b.accel_range_g      = 8.0
+imu_b.seed               = 22
+
+// ---- filter
+ahrs.kp = 1.0
+ahrs.ki = 0.05
+// event-driven: no nominal rate; its status then reports the longest gap between updates
+ahrs.expected_hz = 0.0
+
+// ---- data flow: every reader gets the newest sample
+var ConnPolicy latest
+connect("body.state",    "imu_a.body_state",      latest)
+connect("body.state",    "imu_b.body_state",      latest)
+connect("imu_a.sample",  "ahrs.imu_a",            latest)
+connect("imu_b.sample",  "ahrs.imu_b",            latest)
+connect("monitor.rate_command", "body.rate_command", latest)
+
+connect("body.state",    "monitor.body_state",    latest)
+connect("imu_a.sample",  "monitor.imu_a",         latest)
+connect("imu_b.sample",  "monitor.imu_b",         latest)
+connect("ahrs.estimate", "monitor.estimate",      latest)
+connect("body.status",   "monitor.status_body",   latest)
+connect("imu_a.status",  "monitor.status_imu_a",  latest)
+connect("imu_b.status",  "monitor.status_imu_b",  latest)
+connect("ahrs.status",   "monitor.status_ahrs",   latest)
+
+// the monitor starts and stops the IMUs and calls operations of body and ahrs
+connectPeers("monitor", "body")
+connectPeers("monitor", "imu_a")
+connectPeers("monitor", "imu_b")
+connectPeers("monitor", "ahrs")
+
+body.configure()
+imu_a.configure()
+imu_b.configure()
+ahrs.configure()
+monitor.configure()
+
+ahrs.start()
+imu_a.start()
+imu_b.start()
+body.start()
+monitor.start()
