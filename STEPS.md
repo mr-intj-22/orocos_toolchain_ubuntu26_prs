@@ -239,3 +239,24 @@ they were run; `$DEPS` is the local dependency prefix described in step 4.
   as the normal user. The threads then run under `SCHED_FIFO` (priorities 90,
   80, 80, 70), `test.sh` passes 30 of 30, and the worst jitter over 20 s is
   1.2 to 2.6 ms, no better than before: WSL2 has no real-time kernel.
+
+## 16. Madgwick filter, magnetometer, time stamps
+
+- Added a second filter, `MadgwickAhrs`, next to Mahony. Both now derive from
+  `AhrsBase`, get the same samples, and are compared on the page and at the
+  end of `test.sh`.
+- Moved the magnetometer out of imu_a into its own component, `MagSim`, at
+  50 Hz. It delivers each reading one period (20 ms) late, stamped with the
+  time of the measurement. New message type `MagSample`.
+- The filters now compare every reading with the attitude at the time of its
+  stamp, using a short history of how the body turned, instead of with the
+  present attitude. Checked by switching it off: in a turn at 180 deg/s the
+  mean error goes from about 0.7 to 3.5 deg (Mahony) and 1.1 to 3.9 deg
+  (Madgwick).
+- Found while testing: knocking the estimate off by 40 deg made both filters
+  learn a wrong gyro bias of 1 to 2 deg/s, which took tens of seconds to
+  fade; after a reset in an inverted attitude it was over 4 deg/s. Added a
+  limit on the bias estimate (3 deg/s).
+- A test failure that was the test's fault: it asked the body to level while
+  the previous turn command was still held, which cancels levelling.
+- Result: `test.sh` 55 of 55 checks, three runs in a row, with `SCHED_FIFO`.
