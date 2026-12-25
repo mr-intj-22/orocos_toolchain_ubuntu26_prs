@@ -134,6 +134,12 @@ says so. To allow it, for example:
 echo "$USER - rtprio 95" | sudo tee /etc/security/limits.d/90-orocos-rt.conf   # then log in again
 ```
 
+or, for the current shell only and without changing any file:
+
+```sh
+sudo prlimit --pid $$ --rtprio=95:95
+```
+
 ## Test
 
 ```sh
@@ -149,5 +155,11 @@ Measured on Ubuntu 26.04 under WSL2, without real-time permission (normal
 scheduler): 30 of 30 checks pass in four consecutive runs; imu_a 200.0 Hz,
 imu_b 800.0 Hz, body 1000.0 Hz; worst jitter per second between 0.1 and
 1.3 ms; attitude error about 1.5° at rest and up to about 2.5° while turning
-or tumbling at 180 °/s. It has not been run with `SCHED_FIFO`, because the
-test machine does not grant it.
+or tumbling at 180 °/s.
+
+With real-time permission the threads do run under `SCHED_FIFO` at the
+priorities asked for, and the 30 checks pass as well. The worst jitter over
+20 seconds was still 1.2 to 2.6 ms: WSL2 is a virtual machine on a kernel
+without real-time preemption, so the scheduler class alone does not buy
+determinism there. On a PREEMPT_RT kernel on real hardware the figure should
+be far lower; that has not been measured.
