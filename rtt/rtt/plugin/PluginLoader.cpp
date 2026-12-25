@@ -468,7 +468,7 @@ bool PluginLoader::loadLibrary( std::string const& name )
 #if BOOST_VERSION >= 104600
         string subdir = arg.parent_path().filename().string();
 #else
-        string subdir = arg.parent_path().leaf();
+        string subdir = arg.parent_path().filename();
 #endif
         string kind;
         // we only load it if it is in types or plugins subdir:
@@ -501,7 +501,7 @@ bool PluginLoader::loadLibrary( std::string const& name )
     }
 
     // bail out if absolute path
-    if ( arg.is_complete() )
+    if ( arg.is_absolute() )
         return false;
 
     // try relative match:
