@@ -55,7 +55,7 @@ class Logger
 
         console = @console
         formatter =
-            if block then lambda(&block)
+            if block then block
             elsif !LEVEL_TO_COLOR.empty?
                 lambda do |severity, time, name, msg|
                     LEVEL_TO_COLOR[severity].call("#{name}[#{severity}]: #{msg}\n")
