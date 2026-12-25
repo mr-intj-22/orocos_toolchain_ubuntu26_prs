@@ -319,7 +319,7 @@ class TC_Value < Minitest::Test
         Typelib.convert_to_ruby '/NS1/Test', Integer do |value|
             value.a
         end
-        Typelib.convert_from_ruby Fixnum, '/NS1/Test' do |value, expected_type|
+        Typelib.convert_from_ruby Integer, '/NS1/Test' do |value, expected_type|
             result = expected_type.new
             result.a = value
             result
