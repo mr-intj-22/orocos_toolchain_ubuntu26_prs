@@ -34,8 +34,12 @@
 //      sensor, so a sensor's influence does not depend on its rate.
 // The property use_timestamps switches 1. off, to see what it is good for.
 //
-// The component has no period: it runs whenever a sample arrives on an event
-// port.
+// Rate. The component has no period. It makes one step, and publishes one
+// estimate, for every sample of the gyro that drives the integration: 800 Hz
+// on imu_b, 200 Hz when imu_a has taken over. Readings of the other sensors
+// do not produce an output of their own; they are folded in as corrections
+// and show in the estimate of the next gyro step. Thanks to the time stamps
+// it does not matter that they wait for it.
 
 #include <rtt/Port.hpp>
 #include <atomic>
@@ -57,6 +61,7 @@ class AhrsBase : public RTT::TaskContext {
     Vector3 bias_a_, bias_b_;           // estimated bias of the gyro of each unit [rad/s]
     Vector3 gyro_b_, gyro_difference_;  // newest imu_b rate; smoothed imu_a minus imu_b rate
     double last_a_, last_b_, last_mag_; // stamp of the last sample used of each sensor
+    double pending_execution_;          // computing time of corrections not yet published [s]
 
     // How the body turned: the rates the estimate was integrated with,
     // accumulated into one rotation, and that rotation at the last gyro stamps.
@@ -175,11 +180,13 @@ public:
           imu_a_port_("imu_a"), imu_b_port_("imu_b"), mag_port_("mag"),
           estimate_port_("estimate"), status_port_("status"),
           expected_hz_(0), source_timeout_(0.03), bias_transfer_time_(2.0), bias_limit_dps_(3.0), use_timestamps_(true),
-          last_a_(0), last_b_(0), last_mag_(0), reset_request_(false), perturb_request_(0), accel_gate_(0.15)
+          last_a_(0), last_b_(0), last_mag_(0), pending_execution_(0), reset_request_(false), perturb_request_(0), accel_gate_(0.15)
     {
+        // the IMUs wake the component (imu_a has to, for when imu_b is silent);
+        // the magnetometer is read along with them
         ports()->addEventPort(imu_a_port_).doc("Slow IMU");
         ports()->addEventPort(imu_b_port_).doc("Fast IMU");
-        ports()->addEventPort(mag_port_).doc("Magnetometer");
+        ports()->addPort(mag_port_).doc("Magnetometer");
         ports()->addPort(estimate_port_).doc("Estimated attitude");
         ports()->addPort(status_port_).doc("Cycle timing, once per second");
 
@@ -227,14 +234,14 @@ public:
         if (degrees != 0)
             q_ = normalized(fromRotationVector((degrees * DEG / std::sqrt(3.0)) * vec(1, -1, 1)) * q_);
 
-        bool updated = false;
+        bool stepped = false;       // true once a gyro sample has been integrated
         ImuSample s;
         MagSample m;
 
         if (imu_b_port_.read(s) == RTT::NewData) {
             integrateSample(s, bias_b_, elapsed(s.stamp, last_b_));
             gyro_b_ = s.gyro;
-            updated = true;
+            stepped = true;
         }
 
         if (imu_a_port_.read(s) == RTT::NewData) {
@@ -248,8 +255,8 @@ public:
                 bias_a_ = bias_b_ + gyro_difference_;
             } else {
                 integrateSample(s, bias_a_, dt);
+                stepped = true;
             }
-            updated = true;
         }
 
         double newest_imu = last_a_ > last_b_ ? last_a_ : last_b_;
@@ -258,10 +265,13 @@ public:
         if (mag_port_.read(m) == RTT::NewData) {
             double dt = elapsed(m.stamp, last_mag_);
             if (norm(m.field) > 1e-6) correct(m.stamp, 0, &m.field, b_in_use ? bias_b_ : bias_a_, dt);
-            updated = true;
         }
 
-        if (!updated) return;
+        // a correction alone is not published: it goes out with the next gyro step
+        if (!stepped) {
+            pending_execution_ += now() - begin;
+            return;
+        }
 
         estimate_.stamp = newest_imu;
         estimate_.gyro_source = newest_imu > 0 ? (b_in_use ? 2 : 1) : 0;
@@ -271,7 +281,8 @@ public:
         double end = now();
         estimate_port_.write(estimate_);
 
-        stats_.addExecution(end - begin);
+        stats_.addExecution(end - begin + pending_execution_);
+        pending_execution_ = 0;
         if (stats_.tick(end)) status_port_.write(stats_.status);
     }
 };

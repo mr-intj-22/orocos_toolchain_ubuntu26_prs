@@ -15,7 +15,7 @@ attitude and both estimates side by side, and the arrow keys turn the body.
                  |    consumer grade          |      .--> ahrs (Mahony) ----.
   body (truth) --+--> imu_b  800 Hz --sample--+------+                      +--> monitor --> http://localhost:8765
    1 kHz   ^     |    industrial grade        |      '--> madgwick ---------'    100 Hz
-           |     '--> mag     50 Hz --sample--'       both run on every sample      |
+           |     '--> mag     50 Hz --sample--'       both run at 800 Hz             |
            |          delivered 20 ms late                                          |
            '--------------------------- rate_command (keyboard) --------------------'
 ```
@@ -73,7 +73,11 @@ measurement into a correction:
   at a constant speed (gain `beta`), whatever the size of the error; `zeta`
   does the same for the gyro bias.
 
-They have no period: they run whenever a sample arrives. Common to both:
+They have no period of their own. They make one step, and publish one
+estimate, for every sample of the gyro that drives the integration: 800 Hz on
+imu_b, 200 Hz when imu_a has taken over. Readings of the other sensors do not
+produce an output of their own; they are folded in as corrections and show in
+the estimate of the next gyro step. Common to both:
 
 - The gyro of imu_b drives the integration; its accelerometer corrects roll
   and pitch at 800 Hz. The accelerometer of imu_a adds a correction at 200 Hz.
@@ -103,7 +107,7 @@ between two samples of imu_b. So the filters
 
 The property `use_timestamps` (button "Ignore time stamps" on the page)
 switches step 2 off. In a steady turn at 180 °/s the mean error then rises
-from about 0.7° to 3.5° (Mahony) and from 1.1° to 3.9° (Madgwick).
+from about 0.7° to 3.6° (Mahony) and from 1.1° to 4.2° (Madgwick).
 
 ### Mahony versus Madgwick
 
@@ -112,14 +116,14 @@ Measured by `test.sh` on the same samples, default gains (`kp` 1, `ki` 0.05;
 
 | Situation | Mahony | Madgwick |
 |---|---|---|
-| Level and still | 1.28° | 1.38° |
-| Worst while turning at 60 °/s in yaw / pitch / roll | 1.4° / 2.3° / 2.0° | 2.5° / 3.2° / 2.4° |
-| Worst while tumbling at 180 °/s | 2.52° | 2.84° |
+| Level and still | 1.28° | 1.37° |
+| Worst while turning at 60 °/s in yaw / pitch / roll | 1.5° / 2.3° / 2.0° | 2.5° / 3.2° / 2.3° |
+| Worst while tumbling at 180 °/s | 2.56° | 3.00° |
 | Time to come back below 3° after being knocked off by 40° | 1.2 s | 3.1 s |
-| On imu_a alone, 8 s after a turn | 3.6° | 2.4° |
-| Mean in a turn at 180 °/s | 0.71° | 1.08° |
-| Same, time stamps ignored | 3.52° | 3.86° |
-| Computing time per update, including port access | 12.9 µs | 13.8 µs |
+| On imu_a alone, 8 s after a turn | 4.0° | 2.7° |
+| Mean in a turn at 180 °/s | 0.73° | 1.12° |
+| Same, time stamps ignored | 3.65° | 4.16° |
+| Computing time per update, including port access | 14.3 µs | 14.6 µs |
 
 What this shows, for these sensors and these gains only: the two filters are
 close. Mahony follows a little better while turning and recovers faster from
@@ -206,15 +210,15 @@ sudo prlimit --pid $$ --rtprio=95:95
 ```
 
 `test.sh` starts the application and drives it through the same HTTP
-interface as the page: 55 checks on the rates, tracking by both filters while
+interface as the page: 56 checks on the rates, tracking by both filters while
 the body turns on each axis and tumbles at 180 °/s, convergence after the
 estimates are knocked off, losing and regaining each IMU and the
 magnetometer, the effect of the time stamps, levelling, changing gains and
 resetting. It ends with the comparison table above.
 
-Measured on Ubuntu 26.04 under WSL2 with `SCHED_FIFO`: 55 of 55 checks pass
+Measured on Ubuntu 26.04 under WSL2 with `SCHED_FIFO`: 56 of 56 checks pass
 in three consecutive runs; imu_a 200.0 Hz, imu_b 800.0 Hz, mag 50.0 Hz, body
-1000.0 Hz. The worst jitter per second is still up to about 1.3 ms: WSL2 is a
+1000.0 Hz, both filters 800.0 Hz (200.0 Hz on imu_a alone). The worst jitter per second is still up to about 1.3 ms: WSL2 is a
 virtual machine on a kernel without real-time preemption, so the scheduler
 class alone does not buy determinism there. On a PREEMPT_RT kernel on real
 hardware the figure should be far lower; that has not been measured. This

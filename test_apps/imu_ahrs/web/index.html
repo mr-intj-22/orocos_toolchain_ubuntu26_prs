@@ -236,7 +236,7 @@ function updateTables() {
     const time = us => us >= 1000 ? (us / 1000).toFixed(2) + " ms" : us.toFixed(0) + " µs";
     // a component without a nominal rate reports its longest gap between two cycles
     const jitter = stopped || !(t.hz > 0) ? "–" : (t.nominal_hz > 0 ? time(t.jitter_us) : "longest gap " + time(t.jitter_us));
-    return `<tr><td>${label}</td><td>${t.nominal_hz > 0 ? t.nominal_hz.toFixed(0) + " Hz" : "on data"}</td><td>${measured}</td>` +
+    return `<tr><td>${label}</td><td>${t.nominal_hz > 0 ? t.nominal_hz.toFixed(0) + " Hz" : "rate of the gyro in use"}</td><td>${measured}</td>` +
            `<td>${jitter}</td><td>${SCHED[t.scheduler] || "?"}${t.scheduler ? ", priority " + t.priority : ""}</td></tr>`;
   }).join("");
   const realtime = s.timing.imu_b.scheduler > 0 && s.timing.imu_a.scheduler > 0 && s.timing.ahrs.scheduler > 0 && s.timing.madgwick.scheduler > 0;

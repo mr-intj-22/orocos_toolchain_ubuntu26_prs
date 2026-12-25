@@ -81,8 +81,8 @@ check(abs(t["imu_a"]["hz"] - 200) < 4, "imu_a runs at 200 Hz (measured %.1f)" % 
 check(abs(t["imu_b"]["hz"] - 800) < 16, "imu_b runs at 800 Hz (measured %.1f)" % t["imu_b"]["hz"])
 check(abs(t["body"]["hz"] - 1000) < 20, "body runs at 1 kHz (measured %.1f)" % t["body"]["hz"])
 check(abs(t["mag"]["hz"] - 50) < 1, "mag runs at 50 Hz (measured %.1f)" % t["mag"]["hz"])
-check(t["ahrs"]["hz"] > 780, "ahrs (Mahony) updates on every sample (%.0f per second)" % t["ahrs"]["hz"])
-check(t["madgwick"]["hz"] > 780, "madgwick updates on every sample (%.0f per second)" % t["madgwick"]["hz"])
+check(abs(t["ahrs"]["hz"] - 800) < 16, "ahrs (Mahony) runs at the rate of the fastest IMU, 800 Hz (measured %.1f)" % t["ahrs"]["hz"])
+check(abs(t["madgwick"]["hz"] - 800) < 16, "madgwick runs at the rate of the fastest IMU, 800 Hz (measured %.1f)" % t["madgwick"]["hz"])
 realtime = all(t[k]["scheduler"] > 0 for k in ("body", "imu_a", "imu_b", "mag", "ahrs", "madgwick"))
 print("INFO  scheduler: %s; worst jitter imu_a %.0f us, imu_b %.0f us" % (
     "real-time (SCHED_FIFO)" if realtime else "normal (no permission for real-time)",
@@ -131,6 +131,9 @@ print("== losing one IMU")
 do("toggle_b"); s = settle(2.5)
 check(not s["imu_b"]["running"] and s["estimate"]["gyro_source"] == 1 and s["madgwick"]["gyro_source"] == 1,
       "imu_b stopped: both filters switched to the gyro of imu_a")
+t = s["timing"]
+check(abs(t["ahrs"]["hz"] - 200) < 6 and abs(t["madgwick"]["hz"] - 200) < 6,
+      "the filters then run at the rate of imu_a, 200 Hz (measured %.1f and %.1f)" % (t["ahrs"]["hz"], t["madgwick"]["hz"]))
 turn((0, 0, -R), 1.5); s = settle(8.0)
 both(errors_of(s), 6, "on imu_a alone, 8 s after a turn")
 do("toggle_b"); s = settle(2.0)

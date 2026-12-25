@@ -21,8 +21,8 @@ loadComponent("madgwick", "imu_ahrs::MadgwickAhrs")
 loadComponent("monitor", "imu_ahrs::WebMonitor")
 
 // ---- activities: period [s], priority, scheduler
-// body 1 kHz, imu_a 200 Hz, imu_b 800 Hz. The filters have no period: they run
-// when a sample arrives. monitor runs at 100 Hz and is not real-time.
+// body 1 kHz, imu_a 200 Hz, imu_b 800 Hz, mag 50 Hz. The filters have no
+// period: they make one step per sample of the gyro in use (imu_b, 800 Hz). monitor runs at 100 Hz and is not real-time.
 setActivity("body",    0.001,   90, ORO_SCHED_RT)
 setActivity("imu_a",   0.005,   80, ORO_SCHED_RT)
 setActivity("mag",     0.02,    75, ORO_SCHED_RT)
