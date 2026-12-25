@@ -1,0 +1,75 @@
+// IMU / AHRS test application over CORBA, process 2 of 2: the two filters and
+// the monitor. Started by run_corba.sh after corba_sensors.ops:
+//   deployer-corba-gnulinux --DeployerName imu_fusion -s corba_fusion.ops
+//
+// The body and the sensors live in the other process. Here they are CORBA
+// proxies, found by name in the naming service. Connecting a port of a proxy
+// to a local port creates a CORBA channel: every sample crosses the process
+// boundary through the ORB, converted by the CORBA transport of the typekit
+// that typegen generated from msgs/imu_ahrs_msgs.hpp.
+
+import("imu_ahrs")
+
+// ---- the remote components
+loadComponent("body",  "CORBA")
+loadComponent("imu_a", "CORBA")
+loadComponent("imu_b", "CORBA")
+loadComponent("mag",   "CORBA")
+
+// ---- the local ones
+loadComponent("ahrs",     "imu_ahrs::MahonyAhrs")
+loadComponent("madgwick", "imu_ahrs::MadgwickAhrs")
+loadComponent("monitor",  "imu_ahrs::WebMonitor")
+
+setActivity("ahrs",     0.0,  70, ORO_SCHED_RT)
+setActivity("madgwick", 0.0,  70, ORO_SCHED_RT)
+setActivity("monitor",  0.01,  0, ORO_SCHED_OTHER)
+
+ahrs.kp = 1.0
+ahrs.ki = 0.05
+ahrs.expected_hz = 0.0
+madgwick.beta = 0.1
+madgwick.zeta = 0.01
+madgwick.expected_hz = 0.0
+
+var ConnPolicy latest
+
+// ---- across the process boundary, over CORBA
+connect("imu_a.sample", "ahrs.imu_a",     latest)
+connect("imu_b.sample", "ahrs.imu_b",     latest)
+connect("mag.sample",   "ahrs.mag",       latest)
+connect("imu_a.sample", "madgwick.imu_a", latest)
+connect("imu_b.sample", "madgwick.imu_b", latest)
+connect("mag.sample",   "madgwick.mag",   latest)
+connect("monitor.rate_command", "body.rate_command", latest)
+connect("body.state",   "monitor.body_state",   latest)
+connect("imu_a.sample", "monitor.imu_a",        latest)
+connect("imu_b.sample", "monitor.imu_b",        latest)
+connect("mag.sample",   "monitor.mag",          latest)
+connect("body.status",  "monitor.status_body",  latest)
+connect("imu_a.status", "monitor.status_imu_a", latest)
+connect("imu_b.status", "monitor.status_imu_b", latest)
+connect("mag.status",   "monitor.status_mag",   latest)
+
+// ---- inside this process
+connect("ahrs.estimate",     "monitor.estimate",          latest)
+connect("madgwick.estimate", "monitor.estimate_madgwick", latest)
+connect("ahrs.status",       "monitor.status_ahrs",       latest)
+connect("madgwick.status",   "monitor.status_madgwick",   latest)
+
+// the monitor starts and stops the remote sensors and calls the remote
+// operation body.level() through their proxies
+connectPeers("monitor", "body")
+connectPeers("monitor", "imu_a")
+connectPeers("monitor", "imu_b")
+connectPeers("monitor", "mag")
+connectPeers("monitor", "ahrs")
+connectPeers("monitor", "madgwick")
+
+ahrs.configure()
+madgwick.configure()
+monitor.configure()
+
+ahrs.start()
+madgwick.start()
+monitor.start()

@@ -35,9 +35,10 @@ attitude and both estimates side by side, and the arrow keys turn the body.
 | `src/BodySim.cpp` | Component `imu_ahrs::BodySim`: the true motion of the body. Not part of the system under test. |
 | `src/WebMonitor.cpp` | Component `imu_ahrs::WebMonitor`: HTTP server for the page, bridge for the keyboard. |
 | `src/common.hpp` | Vector and quaternion helpers, cycle timing statistics. |
-| `deploy/imu_ahrs.ops` | Deployment: components, activities, the error model of each sensor, connections. |
+| `deploy/imu_ahrs.ops` | Deployment in one process: components, activities, the error model of each sensor, connections. |
+| `deploy/corba_sensors.ops`, `deploy/corba_fusion.ops` | Deployment in two processes that talk over CORBA. |
 | `web/index.html` | The page. No external files; works offline. |
-| `run.sh`, `test.sh` | Start the application; test it without a browser. |
+| `run.sh`, `run_corba.sh`, `test.sh` | Start the application in one process, or in two over CORBA; test either without a browser. |
 | `docs/screenshot.png` | The page, as shown above. |
 
 ## The sensors
@@ -182,6 +183,43 @@ The page shows:
 The components can also be inspected in the usual way, for example with the
 TaskBrowser: the generated typekit makes the message types readable there.
 
+## Over CORBA
+
+```sh
+./run_corba.sh      # then open http://localhost:8765/, as before
+```
+
+The same components, split over two processes:
+
+```
+  process imu_sensors                  |  process imu_fusion
+                .--> imu_a (200 Hz) ---|--.
+  body (1 kHz) -+--> imu_b (800 Hz) ---|--+--> ahrs, madgwick --> monitor --> page
+       ^        '--> mag   (50 Hz)  ---|--'                          |
+       '-------------------------------|------ rate_command ---------'
+```
+
+`run_corba.sh` starts a private naming service (omniNames, port 2811), then
+`deployer-corba` twice. The sensor process registers its components with the
+naming service; the fusion process finds them by name and loads them as
+proxies. What crosses the process boundary through the ORB:
+
+- every sample of both IMUs and the magnetometer, to both filters and the
+  monitor, and the body state and the cycle statistics to the monitor: about
+  4000 messages per second, converted by the CORBA transport of the typekit
+  that typegen generated from the message header;
+- the rate command from the keyboard, the other way;
+- remote calls from the monitor: the operation `body.level()`, and starting
+  and stopping the sensors from the buttons on the page.
+
+Nothing in the components knows about it; only the deployment differs. The
+sample time stamps come from the monotonic clock, which both processes share,
+so the filters handle the transport delay like any other age of a reading.
+
+CORBA is not a real-time transport: the ORB allocates memory and uses its own
+threads. The sensors still run at their rates under `SCHED_FIFO`; the path
+between the processes has no timing guarantee.
+
 ## Real-time
 
 The deployment asks for `SCHED_FIFO` for body (priority 90), both IMUs (80),
@@ -207,6 +245,7 @@ sudo prlimit --pid $$ --rtprio=95:95
 
 ```sh
 ./test.sh           # needs python3; uses port 8766
+./test.sh 8766 corba  # the same checks on the two-process deployment
 ```
 
 `test.sh` starts the application and drives it through the same HTTP
@@ -224,3 +263,9 @@ class alone does not buy determinism there. On a PREEMPT_RT kernel on real
 hardware the figure should be far lower; that has not been measured. This
 version has not been run without real-time permission; the previous one
 behaved the same with the normal scheduler.
+
+Over CORBA, same machine, with `SCHED_FIFO`: 57 of 57 checks pass in two
+consecutive runs (the 56 above, plus one that the sensors and the filters
+really are two processes). Rates and errors are the same as in one process
+within run-to-run variation; for example both filters at 800.0 Hz, mean error
+in a turn at 180 °/s 0.73° (Mahony) and 1.06° (Madgwick).

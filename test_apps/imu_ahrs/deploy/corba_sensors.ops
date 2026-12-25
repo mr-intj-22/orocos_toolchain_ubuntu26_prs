@@ -1,0 +1,75 @@
+// IMU / AHRS test application over CORBA, process 1 of 2: the body and the
+// sensors. Started by run_corba.sh:
+//   deployer-corba-gnulinux --DeployerName imu_sensors -s corba_sensors.ops
+//
+//   process imu_sensors                       |  process imu_fusion (corba_fusion.ops)
+//                 .--> imu_a (200 Hz) --------|--.
+//   body (1 kHz) -+--> imu_b (800 Hz) --------|--+--> ahrs, madgwick --> monitor (web page)
+//        ^        '--> mag   (50 Hz)  --------|--'                          |
+//        '------------------------------------|------- rate_command --------'
+//
+// The settings of the sensors are the same as in imu_ahrs.ops, the deployment
+// in one process; keep the two in step.
+
+import("imu_ahrs")
+
+loadComponent("body",    "imu_ahrs::BodySim")
+loadComponent("imu_a",   "imu_ahrs::ImuSim")
+loadComponent("imu_b",   "imu_ahrs::ImuSim")
+loadComponent("mag",     "imu_ahrs::MagSim")
+
+setActivity("body",    0.001,   90, ORO_SCHED_RT)
+setActivity("imu_a",   0.005,   80, ORO_SCHED_RT)
+setActivity("mag",     0.02,    75, ORO_SCHED_RT)
+setActivity("imu_b",   0.00125, 80, ORO_SCHED_RT)
+
+// ---- imu_a: slow unit of consumer grade.
+imu_a.gyro_noise_dps     = 0.15
+imu_a.gyro_bias_dps      = array(0.8, -1.1, 0.5)
+imu_a.gyro_bias_walk_dps = 0.01
+imu_a.gyro_range_dps     = 2000.0
+imu_a.accel_noise        = 0.04
+imu_a.accel_bias         = array(0.12, -0.08, 0.15)
+imu_a.accel_range_g      = 16.0
+imu_a.seed               = 11
+
+// ---- imu_b: fast unit of industrial grade.
+imu_b.gyro_noise_dps     = 0.04
+imu_b.gyro_bias_dps      = array(0.10, -0.15, 0.08)
+imu_b.gyro_bias_walk_dps = 0.002
+imu_b.gyro_range_dps     = 500.0
+imu_b.accel_noise        = 0.015
+imu_b.accel_bias         = array(0.02, 0.03, -0.02)
+imu_b.accel_range_g      = 8.0
+imu_b.seed               = 22
+
+// ---- mag: magnetometer on a slow bus, readings delivered 20 ms late.
+mag.noise_ut        = 0.6
+mag.bias_ut         = array(0.8, -0.5, 0.3)
+mag.field_ut        = 48.0
+mag.inclination_deg = 62.0
+mag.delay_periods   = 1
+mag.seed            = 33
+
+// inside this process the data flows as in the single-process deployment
+var ConnPolicy latest
+connect("body.state", "imu_a.body_state", latest)
+connect("body.state", "imu_b.body_state", latest)
+connect("body.state", "mag.body_state",   latest)
+
+body.configure()
+imu_a.configure()
+imu_b.configure()
+mag.configure()
+
+// make the components reachable over CORBA and register them with the
+// naming service; the other process finds them by name
+server("body",  true)
+server("imu_a", true)
+server("imu_b", true)
+server("mag",   true)
+
+imu_a.start()
+imu_b.start()
+mag.start()
+body.start()

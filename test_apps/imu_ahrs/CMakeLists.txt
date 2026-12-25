@@ -26,7 +26,7 @@ orocos_component(imu_ahrs_components
 target_link_libraries(imu_ahrs_components Threads::Threads)
 
 install(FILES web/index.html DESTINATION share/imu_ahrs/web)
-install(FILES deploy/imu_ahrs.ops DESTINATION share/imu_ahrs/deploy)
-install(PROGRAMS run.sh test.sh DESTINATION share/imu_ahrs)
+install(FILES deploy/imu_ahrs.ops deploy/corba_sensors.ops deploy/corba_fusion.ops DESTINATION share/imu_ahrs/deploy)
+install(PROGRAMS run.sh run_corba.sh test.sh DESTINATION share/imu_ahrs)
 
 orocos_generate_package()
