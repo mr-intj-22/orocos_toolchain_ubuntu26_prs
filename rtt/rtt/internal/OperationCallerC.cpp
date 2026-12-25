@@ -153,6 +153,16 @@ namespace RTT
         } else {
             d = new D(other.ofp, other.mname, caller);
         }
+        // An operation without arguments is complete as soon as D exists, and
+        // no later arg() call would pick up the result. Take it over here, as
+        // the (part, name, caller) constructor does; otherwise setCaller() on
+        // a remote operation without arguments leaves an unusable object.
+        if ( d && d->m ) {
+            this->m = d->m;
+            this->s = d->s;
+            delete d;
+            d = 0;
+        }
     }
 
     OperationCallerC& OperationCallerC::operator=(const OperationCallerC& other)
