@@ -578,7 +578,7 @@ VALUE value_do_byte_array(VALUE self, VALUE pointers, VALUE opaques, VALUE merge
 
     vector<uint8_t> buffer;
     Typelib::dump(value, buffer, layout);
-    return rb_str_new(reinterpret_cast<char*>(&buffer[0]), buffer.size());
+    return rb_str_new(reinterpret_cast<char*>(buffer.data()), buffer.size());
 }
 
 /* call-seq:

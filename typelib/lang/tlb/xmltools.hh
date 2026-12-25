@@ -2,6 +2,10 @@
 #define TYPELIB_LANG_TLB_XMLTOOLS_HH
 
 #include <libxml/xmlmemory.h>
+// libxml2 >= 2.12 no longer pulls these in through xmlmemory.h
+#include <libxml/parser.h>
+#include <libxml/tree.h>
+#include <libxml/xmlstring.h>
 #include "parsing.hh"
 #include <boost/lexical_cast.hpp>
 

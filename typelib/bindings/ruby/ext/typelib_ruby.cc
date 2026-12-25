@@ -44,6 +44,30 @@ static VALUE typelib_is_big_endian(VALUE mod)
 #endif
 }
 
+/* Since Ruby 3.2 a class copies its allocator from its superclass when it is
+ * created. typelib.rb defines subclasses of Type and Registry in Ruby before
+ * this extension is loaded, i.e. before the allocators below exist, so those
+ * subclasses would allocate plain objects and every call into the extension
+ * would fail with "wrong argument type ... (expected Data)". Hand the
+ * allocator down to the subclasses that already exist.
+ */
+static void propagate_allocator(VALUE klass)
+{
+    ID subclasses = rb_intern("subclasses");
+    if (!rb_respond_to(klass, subclasses))
+        return; // Ruby < 3.1 looks the allocator up through the ancestors
+    rb_alloc_func_t alloc = rb_get_alloc_func(klass);
+    if (!alloc)
+        return;
+    VALUE subs = rb_funcall(klass, subclasses, 0);
+    for (long i = 0; i < RARRAY_LEN(subs); ++i)
+    {
+        VALUE sub = rb_ary_entry(subs, i);
+        rb_define_alloc_func(sub, alloc);
+        propagate_allocator(sub);
+    }
+}
+
 extern "C" void Init_typelib_ruby()
 {
     mTypelib  = rb_define_module("Typelib");
@@ -52,6 +76,10 @@ extern "C" void Init_typelib_ruby()
     Typelib_init_registry();
     Typelib_init_memory();
     Typelib_init_metadata();
+
+    propagate_allocator(cType);
+    propagate_allocator(cRegistry);
+    propagate_allocator(rb_const_get(mTypelib, rb_intern("MetaData")));
 
     rb_define_singleton_method(mTypelib, "big_endian?", RUBY_METHOD_FUNC(typelib_is_big_endian), 0);
 

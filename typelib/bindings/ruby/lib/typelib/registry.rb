@@ -148,9 +148,9 @@ module Typelib
         #   registry.import(args)
         #
         # See Registry#import
-        def self.import(*args)
+        def self.import(*args, **options)
             registry = Registry.new
-            registry.import(*args)
+            registry.import(*args, **options)
             registry
         end
 
@@ -217,7 +217,13 @@ module Typelib
         #   defined in +self+ will generate an error, even if the two
         #   definitions are the same.
         #
-        def import(file, kind = "auto", merge: true, **options)
+        def import(file, kind = "auto", legacy_options = nil, merge: true, **options)
+            # Ruby 3 separates keywords from a trailing hash. Callers written
+            # for Ruby 2 pass the options as a plain hash: accept both forms.
+            if legacy_options
+                options = legacy_options.to_hash.transform_keys(&:to_sym).merge(options)
+                merge = options.delete(:merge) if options.has_key?(:merge)
+            end
             file = File.expand_path(file)
 
             handler = Registry.handler_for(file, kind)

@@ -1,5 +1,5 @@
 if(COMMAND cmake_minimum_required)
-    cmake_minimum_required(VERSION 2.4)
+    cmake_minimum_required(VERSION 3.5)
 endif(COMMAND cmake_minimum_required)
 
 PROJECT(typelib)
@@ -68,7 +68,8 @@ LINK_DIRECTORIES(${CMAKE_BINARY_DIR}/typelib)
 INCLUDE_DIRECTORIES(BEFORE ${CMAKE_SOURCE_DIR})
 INCLUDE_DIRECTORIES(BEFORE ${CMAKE_BINARY_DIR})
 
-FIND_PACKAGE(Boost COMPONENTS unit_test_framework system filesystem thread)
+# Boost.System is header-only; its library is gone from recent Boost releases.
+FIND_PACKAGE(Boost COMPONENTS unit_test_framework filesystem thread OPTIONAL_COMPONENTS system)
 IF(NOT Boost_FOUND)
     MESSAGE(FATAL_ERROR "please install boost or check BOOST_ROOT setting -- before building typelib")
 ELSE(NOT Boost_FOUND)

@@ -311,7 +311,7 @@ module Typelib
         if ruby_class && !ruby_class.kind_of?(Class)
             raise ArgumentError, "expected a class as second argument, got #{to}"
         end
-        convertions_to_ruby.add(typename, Convertion.new(typename, ruby_class, lambda(&block)), options)
+        convertions_to_ruby.add(typename, Convertion.new(typename, ruby_class, block), options)
     end
 
     # Define specialized convertions from Ruby objects to Typelib-managed
@@ -344,7 +344,7 @@ module Typelib
         if !ruby_class.kind_of?(Class)
             raise ArgumentError, "expected a class as first argument, got #{ruby_class}"
         end
-        convertions_from_ruby.add(typename, Convertion.new(typename, ruby_class, lambda(&block)), options)
+        convertions_from_ruby.add(typename, Convertion.new(typename, ruby_class, block), options)
     end
 end
 
