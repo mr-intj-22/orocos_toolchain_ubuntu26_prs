@@ -7,12 +7,12 @@
 <style>
   :root {
     --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --rule: #e3e3e3;
-    --true: #257de0; --est: #f47230; --good: #006c10; --warn: #8a5a00; --ground: #d9d9d9;
+    --true: #257de0; --est: #f47230; --mad: #00b894; --good: #006c10; --warn: #8a5a00; --ground: #d9d9d9;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --rule: #333333;
-      --true: #338ced; --est: #e76624; --good: #0aac23; --warn: #fbb315; --ground: #3a3a3a;
+      --true: #338ced; --est: #e76624; --mad: #00a888; --good: #0aac23; --warn: #fbb315; --ground: #3a3a3a;
     }
   }
   * { box-sizing: border-box; }
@@ -27,15 +27,17 @@
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   section { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 14px; min-width: 0; }
   .wide { grid-column: 1 / -1; }
-  #view { width: 100%; height: 380px; display: block; }
+  #view { width: 100%; height: 600px; display: block; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--ink-2); font-size: 13px; margin-bottom: 6px; }
   .key { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
-  .key.true { background: var(--true); } .key.est { background: var(--est); }
+  .key.true { background: var(--true); } .key.est { background: var(--est); } .key.mad { background: var(--mad); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; }
   th { font-weight: 500; color: var(--ink-2); font-size: 12px; }
-  .hero { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 12px; }
+  .heroes { display: flex; flex-wrap: wrap; gap: 4px 36px; margin: 2px 0 12px; }
+  .hero { display: flex; align-items: baseline; gap: 8px; }
+  .hero .key { align-self: center; margin-right: 0; }
   .hero b { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .hero span { color: var(--ink-2); }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
@@ -69,7 +71,8 @@
     <h2>Attitude</h2>
     <div class="legend">
       <span><i class="key true"></i>True body (solid)</span>
-      <span><i class="key est"></i>Estimated by the AHRS (outline)</span>
+      <span><i class="key est"></i>Mahony estimate (outline)</span>
+      <span><i class="key mad"></i>Madgwick estimate (outline)</span>
     </div>
     <canvas id="view" tabindex="0" aria-label="3D view of the true and the estimated attitude"></canvas>
     <div class="keys" id="keys">
@@ -80,12 +83,23 @@
 
   <section>
     <h2>True versus estimated</h2>
-    <div class="hero"><b id="err">–</b><span>° attitude error (angle between true and estimated)</span></div>
+    <div class="heroes">
+      <div class="hero"><i class="key est"></i><b id="err">–</b><span>° Mahony error</span></div>
+      <div class="hero"><i class="key mad"></i><b id="err-mad">–</b><span>° Madgwick error</span></div>
+    </div>
+    <p class="note" style="margin:-6px 0 10px">Error: the angle between the true and the estimated attitude.</p>
     <table>
-      <thead><tr><th>Angle</th><th>True</th><th>Estimated</th><th>Difference</th></tr></thead>
+      <thead><tr><th>Angle</th><th>True</th><th>Mahony</th><th>off by</th><th>Madgwick</th><th>off by</th></tr></thead>
       <tbody id="angles"></tbody>
     </table>
     <p class="note">Roll: right wing down is positive. Pitch: nose up is positive. Yaw: a left turn is positive; 0° faces north.</p>
+
+    <h2 style="margin-top:16px">Mahony versus Madgwick</h2>
+    <table>
+      <thead><tr><th>Filter</th><th>Error now</th><th>Mean, 20 s</th><th>Worst, 20 s</th><th>Gyro bias error</th><th>Computing time</th></tr></thead>
+      <tbody id="compare"></tbody>
+    </table>
+    <p class="note">Both filters get the same samples. Computing time: mean per update. Gyro bias error: distance between the estimated and the true bias.</p>
 
     <h2 style="margin-top:16px">Components</h2>
     <table>
@@ -96,14 +110,19 @@
 
     <div class="controls">
       <button id="b-level">Level the body</button>
-      <button id="b-perturb">Knock the estimate off by 40°</button>
-      <button id="b-reset">Reset the filter</button>
+      <button id="b-perturb">Knock both estimates off by 40°</button>
+      <button id="b-reset">Reset both filters</button>
       <button id="b-a">Stop imu_a</button>
       <button id="b-b">Stop imu_b</button>
+      <button id="b-mag">Stop mag</button>
+      <button id="b-ts">Ignore time stamps</button>
     </div>
+    <p class="note" id="stamps"></p>
     <div class="controls">
-      <label for="kp">Kp</label><input id="kp" type="number" min="0" max="50" step="0.1">
+      <label for="kp">Mahony Kp</label><input id="kp" type="number" min="0" max="50" step="0.1">
       <label for="ki">Ki</label><input id="ki" type="number" min="0" max="50" step="0.01">
+      <label for="beta">Madgwick β</label><input id="beta" type="number" min="0" max="50" step="0.01">
+      <label for="zeta">ζ</label><input id="zeta" type="number" min="0" max="50" step="0.001">
       <button id="b-gains">Set gains</button>
     </div>
   </section>
@@ -112,7 +131,8 @@
     <h2>Last 20 seconds</h2>
     <div class="legend">
       <span><i class="key true"></i>True</span>
-      <span><i class="key est"></i>Estimated</span>
+      <span><i class="key est"></i>Mahony</span>
+      <span><i class="key mad"></i>Madgwick</span>
     </div>
     <div class="charts">
       <div class="chart"><h3>Roll [°]</h3><canvas data-chart="0"></canvas></div>
@@ -163,7 +183,10 @@ $("b-perturb").onclick = () => act("perturb");
 $("b-reset").onclick = () => act("reset");
 $("b-a").onclick = () => act("toggle_a");
 $("b-b").onclick = () => act("toggle_b");
-$("b-gains").onclick = () => act("gains", "&kp=" + (+$("kp").value) + "&ki=" + (+$("ki").value));
+$("b-mag").onclick = () => act("toggle_mag");
+$("b-ts").onclick = () => act("timestamps", "&on=" + (state && state.use_timestamps ? 0 : 1));
+$("b-gains").onclick = () => act("gains", "&kp=" + (+$("kp").value) + "&ki=" + (+$("ki").value) +
+                                             "&beta=" + (+$("beta").value) + "&zeta=" + (+$("zeta").value));
 
 // ------------------------------------------------------------------ polling
 let state = null, history = [], gainsShown = false, failures = 0;
@@ -173,7 +196,8 @@ async function poll() {
     const r = await fetch(`/state?wx=${c.wx.toFixed(4)}&wy=${c.wy.toFixed(4)}&wz=${c.wz.toFixed(4)}`, { cache: "no-store" });
     state = await r.json();
     failures = 0;
-    history.push({ t: state.t, tr: state.truth.rpy, er: state.estimate.rpy, err: state.error_deg });
+    history.push({ t: state.t, tr: state.truth.rpy, er: state.estimate.rpy, mr: state.madgwick.rpy,
+                   err: state.estimate.error_deg, merr: state.madgwick.error_deg });
     while (history.length && state.t - history[0].t > WINDOW) history.shift();
     $("link").textContent = "✓ connected";
     $("link").className = "status good";
@@ -185,19 +209,29 @@ async function poll() {
 
 // ------------------------------------------------------------------ tables
 const SCHED = ["normal", "real-time FIFO", "real-time RR"];
-const ROWS = [["body", "body (truth)"], ["imu_a", "imu_a"], ["imu_b", "imu_b"], ["ahrs", "ahrs (Mahony)"], ["monitor", "monitor (this page)"]];
+const ROWS = [["body", "body (truth)"], ["imu_a", "imu_a"], ["imu_b", "imu_b"], ["mag", "mag (magnetometer)"], ["ahrs", "ahrs (Mahony)"], ["madgwick", "madgwick"], ["monitor", "monitor (this page)"]];
 function updateTables() {
   const s = state;
-  $("err").textContent = s.error_deg.toFixed(2);
+  $("err").textContent = s.estimate.error_deg.toFixed(2);
+  $("err-mad").textContent = s.madgwick.error_deg.toFixed(2);
   const names = ["Roll", "Pitch", "Yaw"];
   $("angles").innerHTML = names.map((n, i) => {
-    let d = s.estimate.rpy[i] - s.truth.rpy[i];
-    if (i === 2) d = ((d + 540) % 360) - 180;
-    return `<tr><td>${n}</td><td>${fmt(s.truth.rpy[i])}°</td><td>${fmt(s.estimate.rpy[i])}°</td><td>${fmt(d, 2)}°</td></tr>`;
+    const off = e => { let d = e.rpy[i] - s.truth.rpy[i]; if (i === 2) d = ((d + 540) % 360) - 180; return fmt(d, 2); };
+    return `<tr><td>${n}</td><td>${fmt(s.truth.rpy[i])}°</td><td>${fmt(s.estimate.rpy[i])}°</td><td>${off(s.estimate)}°</td>` +
+           `<td>${fmt(s.madgwick.rpy[i])}°</td><td>${off(s.madgwick)}°</td></tr>`;
+  }).join("");
+  $("compare").innerHTML = [["Mahony", "est", s.estimate, "err", "ahrs"], ["Madgwick", "mad", s.madgwick, "merr", "madgwick"]].map(([name, key, e, h, comp]) => {
+    const errs = history.map(p => p[h]);
+    const mean = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0, worst = errs.length ? Math.max(...errs) : 0;
+    const tb = (e.gyro_source === 1 ? s.imu_a : s.imu_b).true_gyro_bias_dps;
+    const bias = Math.hypot(...e.gyro_bias_dps.map((v, i) => v - tb[i]));
+    const exec = s.timing[comp].exec_us;
+    return `<tr><td><i class="key ${key}"></i>${name}</td><td>${e.error_deg.toFixed(2)}°</td><td>${mean.toFixed(2)}°</td><td>${worst.toFixed(2)}°</td>` +
+           `<td>${bias.toFixed(2)} °/s</td><td>${exec > 0 ? exec.toFixed(1) + " µs" : "–"}</td></tr>`;
   }).join("");
   $("timing").innerHTML = ROWS.map(([k, label]) => {
     const t = s.timing[k];
-    const stopped = (k === "imu_a" && !s.imu_a.running) || (k === "imu_b" && !s.imu_b.running);
+    const stopped = (k === "imu_a" && !s.imu_a.running) || (k === "imu_b" && !s.imu_b.running) || (k === "mag" && !s.mag.running);
     const measured = stopped ? "stopped" : (t.hz > 0 ? t.hz.toFixed(1) + " Hz" : "–");
     const time = us => us >= 1000 ? (us / 1000).toFixed(2) + " ms" : us.toFixed(0) + " µs";
     // a component without a nominal rate reports its longest gap between two cycles
@@ -205,17 +239,21 @@ function updateTables() {
     return `<tr><td>${label}</td><td>${t.nominal_hz > 0 ? t.nominal_hz.toFixed(0) + " Hz" : "on data"}</td><td>${measured}</td>` +
            `<td>${jitter}</td><td>${SCHED[t.scheduler] || "?"}${t.scheduler ? ", priority " + t.priority : ""}</td></tr>`;
   }).join("");
-  const realtime = s.timing.imu_b.scheduler > 0 && s.timing.imu_a.scheduler > 0 && s.timing.ahrs.scheduler > 0;
+  const realtime = s.timing.imu_b.scheduler > 0 && s.timing.imu_a.scheduler > 0 && s.timing.ahrs.scheduler > 0 && s.timing.madgwick.scheduler > 0;
   const known = s.timing.imu_b.hz > 0 || s.timing.imu_a.hz > 0;
   $("rt").textContent = !known ? "" : realtime ? "✓ real-time scheduler in use" : "! running without the real-time scheduler (no permission)";
   $("rt").className = "status " + (realtime ? "good" : "warn");
   const src = ["no IMU data yet", "the gyro of imu_a", "the gyro of imu_b"][s.estimate.gyro_source] || "?";
-  const b = s.estimate.gyro_bias_dps, tb = (s.estimate.gyro_source === 1 ? s.imu_a : s.imu_b).true_gyro_bias_dps;
-  $("source").textContent = `The filter integrates ${src}. Its bias, estimated: ${b.map(v => fmt(v, 2)).join(", ")} °/s; ` +
-                            `true: ${tb.map(v => fmt(v, 2)).join(", ")} °/s.`;
+  $("source").textContent = `Both filters integrate ${src}.`;
   $("b-a").textContent = s.imu_a.running ? "Stop imu_a" : "Start imu_a";
   $("b-b").textContent = s.imu_b.running ? "Stop imu_b" : "Start imu_b";
-  if (!gainsShown) { $("kp").value = s.gains.kp; $("ki").value = s.gains.ki; gainsShown = true; }
+  $("b-mag").textContent = s.mag.running ? "Stop mag" : "Start mag";
+  $("b-ts").textContent = s.use_timestamps ? "Ignore time stamps" : "Use time stamps";
+  $("stamps").textContent = !s.mag.running ? "The magnetometer is stopped: nothing corrects the heading, it drifts." :
+    `A magnetometer reading is ${s.mag.age_ms.toFixed(0)} ms old when it arrives. ` + (s.use_timestamps
+      ? "The filters compare it with the attitude at the time it was taken."
+      : "The filters now compare it with the present attitude: turn fast and the heading lags.");
+  if (!gainsShown) { $("kp").value = s.gains.kp; $("ki").value = s.gains.ki; $("beta").value = s.gains.beta; $("zeta").value = s.gains.zeta; gainsShown = true; }
 }
 
 // ------------------------------------------------------------------ canvas helpers
@@ -307,13 +345,15 @@ function drawView() {
     g.globalAlpha = 1; g.strokeStyle = css("--surface"); g.lineWidth = 1; g.stroke();
   }
 
-  // estimate: outline of the same body, drawn over it
-  const qe = state.estimate.q;
-  g.strokeStyle = css("--est"); g.lineWidth = 2; g.lineJoin = "round";
-  for (const face of MODEL) {
-    g.beginPath();
-    face.forEach((v, i) => { const p = project(rotate(qe, v), w, h); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
-    g.closePath(); g.stroke();
+  // estimates: outlines of the same body, drawn over it
+  g.lineWidth = 2; g.lineJoin = "round";
+  for (const [qe, color] of [[state.madgwick.q, "--mad"], [state.estimate.q, "--est"]]) {
+    g.strokeStyle = css(color);
+    for (const face of MODEL) {
+      g.beginPath();
+      face.forEach((v, i) => { const p = project(rotate(qe, v), w, h); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+      g.closePath(); g.stroke();
+    }
   }
 }
 
@@ -328,12 +368,13 @@ function drawChart(c) {
   const { g, w, h } = fit(c.canvas);
   const L = 40, R = 10, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
   const isErr = c.key === "err", i = +c.key;
-  const series = isErr ? [["Error", "--ink", p => p.err]] : [["True", "--true", p => p.tr[i]], ["Estimated", "--est", p => p.er[i]]];
+  const series = isErr ? [["Mahony", "--est", p => p.err], ["Madgwick", "--mad", p => p.merr]]
+                       : [["True", "--true", p => p.tr[i]], ["Mahony", "--est", p => p.er[i]], ["Madgwick", "--mad", p => p.mr[i]]];
   let range;
-  if (isErr) range = niceRange(0, Math.max(2, ...history.map(p => p.err)), 2), range.lo = 0;
+  if (isErr) range = niceRange(0, Math.max(2, ...history.map(p => Math.max(p.err, p.merr))), 2), range.lo = 0;
   else if (i === 2) range = { lo: -180, hi: 180, step: 90 };
   else {
-    const all = history.flatMap(p => [p.tr[i], p.er[i]]);
+    const all = history.flatMap(p => [p.tr[i], p.er[i], p.mr[i]]);
     range = niceRange(Math.min(-5, ...all), Math.max(5, ...all), 10);
   }
   const tEnd = state ? state.t : 0;

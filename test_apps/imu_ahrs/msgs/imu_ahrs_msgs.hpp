@@ -44,9 +44,14 @@ namespace imu_ahrs {
         int seq;                  ///< sample counter
         Vector3 gyro;             ///< angular rate [rad/s]
         Vector3 accel;            ///< specific force [m/s^2]
-        bool has_mag;             ///< false for a 6-axis unit
-        Vector3 mag;              ///< magnetic field [uT]
         Vector3 true_gyro_bias;   ///< simulation truth, for display only [rad/s]
+    };
+
+    /** One measurement of a simulated magnetometer. */
+    struct MagSample {
+        double stamp;             ///< time of the measurement [s]; the sample is delivered later
+        int seq;                  ///< sample counter
+        Vector3 field;            ///< magnetic field in the body frame [uT]
     };
 
     /** Output of the attitude and heading reference system. */
@@ -64,6 +69,7 @@ namespace imu_ahrs {
         double nominal_hz;      ///< rate the component is meant to run at
         double measured_hz;     ///< cycles counted in the last second
         double max_jitter_us;   ///< largest deviation from the nominal period [us]
+        double mean_exec_us;    ///< mean computing time of one cycle [us]; 0 if not measured
         int scheduler;          ///< 0: SCHED_OTHER, 1: SCHED_FIFO, 2: SCHED_RR
         int priority;
     };

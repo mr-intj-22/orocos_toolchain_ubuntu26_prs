@@ -88,12 +88,12 @@ inline double angleBetween(const Quaternion& a, const Quaternion& b)
  * tick() returns true once per second, when 'status' holds a new result.
  */
 class CycleStats {
-    double nominal_period_, last_, window_start_, max_dev_;
-    int count_;
+    double nominal_period_, last_, window_start_, max_dev_, exec_sum_;
+    int count_, exec_count_;
 public:
     CycleStatus status;
 
-    CycleStats() : nominal_period_(0), last_(0), window_start_(0), max_dev_(0), count_(0)
+    CycleStats() : nominal_period_(0), last_(0), window_start_(0), max_dev_(0), exec_sum_(0), count_(0), exec_count_(0)
     {
         status = CycleStatus();
     }
@@ -102,7 +102,7 @@ public:
     void start(RTT::TaskContext* tc, double nominal_hz)
     {
         nominal_period_ = nominal_hz > 0 ? 1.0 / nominal_hz : 0;
-        last_ = 0; count_ = 0; max_dev_ = 0;
+        last_ = 0; count_ = 0; max_dev_ = 0; exec_sum_ = 0; exec_count_ = 0;
         status = CycleStatus();
         status.nominal_hz = nominal_hz;
         RTT::base::ActivityInterface* act = tc->getActivity();
@@ -111,6 +111,9 @@ public:
             status.priority = act->thread()->getPriority();
         }
     }
+
+    /** Optional: the computing time of one cycle [s]. */
+    void addExecution(double seconds) { exec_sum_ += seconds; ++exec_count_; }
 
     bool tick(double t)
     {
@@ -123,7 +126,8 @@ public:
         status.stamp = t;
         status.measured_hz = count_ / (t - window_start_);
         status.max_jitter_us = 1e6 * max_dev_;
-        window_start_ = t; count_ = 0; max_dev_ = 0;
+        status.mean_exec_us = exec_count_ ? 1e6 * exec_sum_ / exec_count_ : 0;
+        window_start_ = t; count_ = 0; max_dev_ = 0; exec_sum_ = 0; exec_count_ = 0;
         return true;
     }
 };

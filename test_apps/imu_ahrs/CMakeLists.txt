@@ -1,6 +1,6 @@
 #
 # IMU / AHRS test application: two simulated IMUs (200 Hz and 800 Hz), a
-# Mahony attitude filter, the simulated body they are mounted on, and a web
+# Mahony and a Madgwick attitude filter, the simulated body they are mounted on, and a web
 # page that shows true and estimated attitude.
 #
 # Needs the toolchain built with -DBUILD_OROGEN=ON: the typekit for the
@@ -19,7 +19,9 @@ find_package(Threads REQUIRED)
 orocos_component(imu_ahrs_components
   src/BodySim.cpp
   src/ImuSim.cpp
+  src/MagSim.cpp
   src/MahonyAhrs.cpp
+  src/MadgwickAhrs.cpp
   src/WebMonitor.cpp)
 target_link_libraries(imu_ahrs_components Threads::Threads)
 
