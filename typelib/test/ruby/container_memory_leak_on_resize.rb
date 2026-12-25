@@ -1,7 +1,16 @@
 #!/usr/bin/env ruby
 require 'typelib'
 
-Process.setrlimit(:AS, 300*1024**2)
+# Allow 300MB on top of what the interpreter maps at startup. A recent Ruby
+# reserves more than 300MB of address space before running a single line, so
+# an absolute limit would fail without any leak.
+baseline =
+    if File.readable?('/proc/self/status')
+        File.read('/proc/self/status')[/VmSize:\s+(\d+)/, 1].to_i * 1024
+    else
+        0
+    end
+Process.setrlimit(:AS, baseline + 300*1024**2)
 
 registry = Typelib::CXXRegistry.new
 
