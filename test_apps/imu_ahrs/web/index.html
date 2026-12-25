@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMU / AHRS test application</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --rule: #e3e3e3;
+    --true: #257de0; --est: #f47230; --mad: #00b894; --good: #006c10; --warn: #8a5a00; --ground: #d9d9d9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --rule: #333333;
+      --true: #338ced; --est: #e76624; --mad: #00a888; --good: #0aac23; --warn: #fbb315; --ground: #3a3a3a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 14px 20px 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+  .status { font-size: 13px; }
+  .status.good { color: var(--good); } .status.warn { color: var(--warn); } .status.off { color: var(--ink-2); }
+  main { display: grid; grid-template-columns: minmax(320px, 1.15fr) minmax(320px, 1fr); gap: 14px; padding: 8px 20px 20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 14px; min-width: 0; }
+  .wide { grid-column: 1 / -1; }
+  #view { width: 100%; height: 600px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--ink-2); font-size: 13px; margin-bottom: 6px; }
+  .key { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+  .key.true { background: var(--true); } .key.est { background: var(--est); } .key.mad { background: var(--mad); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 500; color: var(--ink-2); font-size: 12px; }
+  .heroes { display: flex; flex-wrap: wrap; gap: 4px 36px; margin: 2px 0 12px; }
+  .hero { display: flex; align-items: baseline; gap: 8px; }
+  .hero .key { align-self: center; margin-right: 0; }
+  .hero b { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hero span { color: var(--ink-2); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button, input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule);
+                  border-radius: 6px; padding: 5px 10px; }
+  button { cursor: pointer; } button:hover { border-color: var(--ink-2); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--true); outline-offset: 1px; }
+  input[type=number] { width: 74px; }
+  label { color: var(--ink-2); }
+  kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; background: var(--page); }
+  .keys { color: var(--ink-2); font-size: 13px; margin-top: 8px; line-height: 1.9; }
+  .keys.active { color: var(--ink); }
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  @media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+  .chart h3 { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .chart canvas { width: 100%; height: 150px; display: block; }
+  #tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+         padding: 5px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.18); display: none; font-variant-numeric: tabular-nums; }
+  .note { color: var(--ink-2); font-size: 12px; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IMU / AHRS test application</h1>
+  <span id="link" class="status off">connecting…</span>
+  <span id="rt" class="status off"></span>
+</header>
+
+<main>
+  <section>
+    <h2>Attitude</h2>
+    <div class="legend">
+      <span><i class="key true"></i>True body (solid)</span>
+      <span><i class="key est"></i>Mahony estimate (outline)</span>
+      <span><i class="key mad"></i>Madgwick estimate (outline)</span>
+    </div>
+    <canvas id="view" tabindex="0" aria-label="3D view of the true and the estimated attitude"></canvas>
+    <div class="keys" id="keys">
+      Rotate the body: <kbd>↑</kbd> <kbd>↓</kbd> pitch · <kbd>←</kbd> <kbd>→</kbd> yaw · <kbd>Q</kbd> <kbd>E</kbd> roll ·
+      hold <kbd>Shift</kbd> to turn three times faster · <kbd>Space</kbd> level
+    </div>
+  </section>
+
+  <section>
+    <h2>True versus estimated</h2>
+    <div class="heroes">
+      <div class="hero"><i class="key est"></i><b id="err">–</b><span>° Mahony error</span></div>
+      <div class="hero"><i class="key mad"></i><b id="err-mad">–</b><span>° Madgwick error</span></div>
+    </div>
+    <p class="note" style="margin:-6px 0 10px">Error: the angle between the true and the estimated attitude.</p>
+    <table>
+      <thead><tr><th>Angle</th><th>True</th><th>Mahony</th><th>off by</th><th>Madgwick</th><th>off by</th></tr></thead>
+      <tbody id="angles"></tbody>
+    </table>
+    <p class="note">Roll: right wing down is positive. Pitch: nose up is positive. Yaw: a left turn is positive; 0° faces north.</p>
+
+    <h2 style="margin-top:16px">Mahony versus Madgwick</h2>
+    <table>
+      <thead><tr><th>Filter</th><th>Error now</th><th>Mean, 20 s</th><th>Worst, 20 s</th><th>Gyro bias error</th><th>Computing time</th></tr></thead>
+      <tbody id="compare"></tbody>
+    </table>
+    <p class="note">Both filters get the same samples. Computing time: mean per update. Gyro bias error: distance between the estimated and the true bias.</p>
+
+    <h2 style="margin-top:16px">Components</h2>
+    <table>
+      <thead><tr><th>Component</th><th>Target</th><th>Measured</th><th>Worst jitter</th><th>Scheduler</th></tr></thead>
+      <tbody id="timing"></tbody>
+    </table>
+    <p class="note" id="source"></p>
+
+    <div class="controls">
+      <button id="b-level">Level the body</button>
+      <button id="b-perturb">Knock both estimates off by 40°</button>
+      <button id="b-reset">Reset both filters</button>
+      <button id="b-a">Stop imu_a</button>
+      <button id="b-b">Stop imu_b</button>
+      <button id="b-mag">Stop mag</button>
+      <button id="b-ts">Ignore time stamps</button>
+    </div>
+    <p class="note" id="stamps"></p>
+    <div class="controls">
+      <label for="kp">Mahony Kp</label><input id="kp" type="number" min="0" max="50" step="0.1">
+      <label for="ki">Ki</label><input id="ki" type="number" min="0" max="50" step="0.01">
+      <label for="beta">Madgwick β</label><input id="beta" type="number" min="0" max="50" step="0.01">
+      <label for="zeta">ζ</label><input id="zeta" type="number" min="0" max="50" step="0.001">
+      <button id="b-gains">Set gains</button>
+    </div>
+  </section>
+
+  <section class="wide">
+    <h2>Last 20 seconds</h2>
+    <div class="legend">
+      <span><i class="key true"></i>True</span>
+      <span><i class="key est"></i>Mahony</span>
+      <span><i class="key mad"></i>Madgwick</span>
+    </div>
+    <div class="charts">
+      <div class="chart"><h3>Roll [°]</h3><canvas data-chart="0"></canvas></div>
+      <div class="chart"><h3>Pitch [°]</h3><canvas data-chart="1"></canvas></div>
+      <div class="chart"><h3>Yaw [°]</h3><canvas data-chart="2"></canvas></div>
+      <div class="chart"><h3>Attitude error [°]</h3><canvas data-chart="err"></canvas></div>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fmt = (v, d = 1) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+const DEG = Math.PI / 180, WINDOW = 20;
+
+// ------------------------------------------------------------------ keyboard -> body rate
+const pressed = new Set();
+const KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyQ", "KeyE"];
+function command() {
+  const rate = (pressed.has("Shift") ? 180 : 60) * DEG;       // [rad/s]
+  // body frame: x forward, y left, z up
+  return {
+    wx: rate * ((pressed.has("KeyE") ? 1 : 0) - (pressed.has("KeyQ") ? 1 : 0)),          // roll right / left
+    wy: rate * ((pressed.has("ArrowDown") ? 1 : 0) - (pressed.has("ArrowUp") ? 1 : 0)),  // nose down / up
+    wz: rate * ((pressed.has("ArrowLeft") ? 1 : 0) - (pressed.has("ArrowRight") ? 1 : 0)) // yaw left / right
+  };
+}
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "Shift") pressed.add("Shift");
+  if (KEYS.includes(e.code)) { pressed.add(e.code); e.preventDefault(); }
+  if (e.code === "Space") { act("level"); e.preventDefault(); }
+  $("keys").classList.toggle("active", pressed.size > 0);
+});
+addEventListener("keyup", e => {
+  if (e.key === "Shift") pressed.delete("Shift");
+  pressed.delete(e.code);
+  $("keys").classList.toggle("active", pressed.size > 0);
+});
+addEventListener("blur", () => { pressed.clear(); $("keys").classList.remove("active"); });
+
+const act = (a, extra = "") => fetch("/do?a=" + a + extra).catch(() => {});
+$("b-level").onclick = () => act("level");
+$("b-perturb").onclick = () => act("perturb");
+$("b-reset").onclick = () => act("reset");
+$("b-a").onclick = () => act("toggle_a");
+$("b-b").onclick = () => act("toggle_b");
+$("b-mag").onclick = () => act("toggle_mag");
+$("b-ts").onclick = () => act("timestamps", "&on=" + (state && state.use_timestamps ? 0 : 1));
+$("b-gains").onclick = () => act("gains", "&kp=" + (+$("kp").value) + "&ki=" + (+$("ki").value) +
+                                             "&beta=" + (+$("beta").value) + "&zeta=" + (+$("zeta").value));
+
+// ------------------------------------------------------------------ polling
+let state = null, history = [], gainsShown = false, failures = 0;
+async function poll() {
+  const c = command();
+  try {
+    const r = await fetch(`/state?wx=${c.wx.toFixed(4)}&wy=${c.wy.toFixed(4)}&wz=${c.wz.toFixed(4)}`, { cache: "no-store" });
+    state = await r.json();
+    failures = 0;
+    history.push({ t: state.t, tr: state.truth.rpy, er: state.estimate.rpy, mr: state.madgwick.rpy,
+                   err: state.estimate.error_deg, merr: state.madgwick.error_deg });
+    while (history.length && state.t - history[0].t > WINDOW) history.shift();
+    $("link").textContent = "✓ connected";
+    $("link").className = "status good";
+  } catch (e) {
+    if (++failures > 5) { $("link").textContent = "✕ no connection to the application"; $("link").className = "status warn"; }
+  }
+  setTimeout(poll, 33);
+}
+
+// ------------------------------------------------------------------ tables
+const SCHED = ["normal", "real-time FIFO", "real-time RR"];
+const ROWS = [["body", "body (truth)"], ["imu_a", "imu_a"], ["imu_b", "imu_b"], ["mag", "mag (magnetometer)"], ["ahrs", "ahrs (Mahony)"], ["madgwick", "madgwick"], ["monitor", "monitor (this page)"]];
+function updateTables() {
+  const s = state;
+  $("err").textContent = s.estimate.error_deg.toFixed(2);
+  $("err-mad").textContent = s.madgwick.error_deg.toFixed(2);
+  const names = ["Roll", "Pitch", "Yaw"];
+  $("angles").innerHTML = names.map((n, i) => {
+    const off = e => { let d = e.rpy[i] - s.truth.rpy[i]; if (i === 2) d = ((d + 540) % 360) - 180; return fmt(d, 2); };
+    return `<tr><td>${n}</td><td>${fmt(s.truth.rpy[i])}°</td><td>${fmt(s.estimate.rpy[i])}°</td><td>${off(s.estimate)}°</td>` +
+           `<td>${fmt(s.madgwick.rpy[i])}°</td><td>${off(s.madgwick)}°</td></tr>`;
+  }).join("");
+  $("compare").innerHTML = [["Mahony", "est", s.estimate, "err", "ahrs"], ["Madgwick", "mad", s.madgwick, "merr", "madgwick"]].map(([name, key, e, h, comp]) => {
+    const errs = history.map(p => p[h]);
+    const mean = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0, worst = errs.length ? Math.max(...errs) : 0;
+    const tb = (e.gyro_source === 1 ? s.imu_a : s.imu_b).true_gyro_bias_dps;
+    const bias = Math.hypot(...e.gyro_bias_dps.map((v, i) => v - tb[i]));
+    const exec = s.timing[comp].exec_us;
+    return `<tr><td><i class="key ${key}"></i>${name}</td><td>${e.error_deg.toFixed(2)}°</td><td>${mean.toFixed(2)}°</td><td>${worst.toFixed(2)}°</td>` +
+           `<td>${bias.toFixed(2)} °/s</td><td>${exec > 0 ? exec.toFixed(1) + " µs" : "–"}</td></tr>`;
+  }).join("");
+  $("timing").innerHTML = ROWS.map(([k, label]) => {
+    const t = s.timing[k];
+    const stopped = (k === "imu_a" && !s.imu_a.running) || (k === "imu_b" && !s.imu_b.running) || (k === "mag" && !s.mag.running);
+    const measured = stopped ? "stopped" : (t.hz > 0 ? t.hz.toFixed(1) + " Hz" : "–");
+    const time = us => us >= 1000 ? (us / 1000).toFixed(2) + " ms" : us.toFixed(0) + " µs";
+    // a component without a nominal rate reports its longest gap between two cycles
+    const jitter = stopped || !(t.hz > 0) ? "–" : (t.nominal_hz > 0 ? time(t.jitter_us) : "longest gap " + time(t.jitter_us));
+    return `<tr><td>${label}</td><td>${t.nominal_hz > 0 ? t.nominal_hz.toFixed(0) + " Hz" : "on data"}</td><td>${measured}</td>` +
+           `<td>${jitter}</td><td>${SCHED[t.scheduler] || "?"}${t.scheduler ? ", priority " + t.priority : ""}</td></tr>`;
+  }).join("");
+  const realtime = s.timing.imu_b.scheduler > 0 && s.timing.imu_a.scheduler > 0 && s.timing.ahrs.scheduler > 0 && s.timing.madgwick.scheduler > 0;
+  const known = s.timing.imu_b.hz > 0 || s.timing.imu_a.hz > 0;
+  $("rt").textContent = !known ? "" : realtime ? "✓ real-time scheduler in use" : "! running without the real-time scheduler (no permission)";
+  $("rt").className = "status " + (realtime ? "good" : "warn");
+  const src = ["no IMU data yet", "the gyro of imu_a", "the gyro of imu_b"][s.estimate.gyro_source] || "?";
+  $("source").textContent = `Both filters integrate ${src}.`;
+  $("b-a").textContent = s.imu_a.running ? "Stop imu_a" : "Start imu_a";
+  $("b-b").textContent = s.imu_b.running ? "Stop imu_b" : "Start imu_b";
+  $("b-mag").textContent = s.mag.running ? "Stop mag" : "Start mag";
+  $("b-ts").textContent = s.use_timestamps ? "Ignore time stamps" : "Use time stamps";
+  $("stamps").textContent = !s.mag.running ? "The magnetometer is stopped: nothing corrects the heading, it drifts." :
+    `A magnetometer reading is ${s.mag.age_ms.toFixed(0)} ms old when it arrives. ` + (s.use_timestamps
+      ? "The filters compare it with the attitude at the time it was taken."
+      : "The filters now compare it with the present attitude: turn fast and the heading lags.");
+  if (!gainsShown) { $("kp").value = s.gains.kp; $("ki").value = s.gains.ki; $("beta").value = s.gains.beta; $("zeta").value = s.gains.zeta; gainsShown = true; }
+}
+
+// ------------------------------------------------------------------ canvas helpers
+function fit(canvas) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return { g, w, h };
+}
+
+// ------------------------------------------------------------------ 3D view
+// world: x north, y west, z up. body: x forward, y left, z up.
+function rotate(q, v) {
+  const [w, x, y, z] = q, [a, b, c] = v;
+  const tx = 2 * (y * c - z * b), ty = 2 * (z * a - x * c), tz = 2 * (x * b - y * a);
+  return [a + w * tx + (y * tz - z * ty), b + w * ty + (z * tx - x * tz), c + w * tz + (x * ty - y * tx)];
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = a => { const n = Math.hypot(...a); return a.map(v => v / n); };
+
+// camera behind and above the body, a little to the left, looking north
+const CAM = (() => {
+  const az = 160 * DEG, el = 28 * DEG, dist = 9;
+  const pos = [dist * Math.cos(el) * Math.cos(az), dist * Math.cos(el) * Math.sin(az), dist * Math.sin(el)];
+  const f = unit(pos.map(v => -v)), r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
+  return { pos, f, r, u };
+})();
+function project(p, w, h) {
+  const d = sub(p, CAM.pos), depth = dot(d, CAM.f), k = 1.05 * Math.min(w, h * 1.25) / depth;
+  return [w / 2 + k * dot(d, CAM.r), h * 0.44 - k * dot(d, CAM.u), depth];
+}
+
+// a simple aircraft: fuselage, wing, tailplane, fin. Faces are convex polygons in the body frame.
+const MODEL = (() => {
+  const faces = [];
+  const box = (x0, x1, y0, y1, z0, z1) => {
+    const p = (x, y, z) => [x, y, z];
+    faces.push([p(x0,y0,z0), p(x1,y0,z0), p(x1,y1,z0), p(x0,y1,z0)], [p(x0,y0,z1), p(x1,y0,z1), p(x1,y1,z1), p(x0,y1,z1)],
+               [p(x0,y0,z0), p(x1,y0,z0), p(x1,y0,z1), p(x0,y0,z1)], [p(x0,y1,z0), p(x1,y1,z0), p(x1,y1,z1), p(x0,y1,z1)],
+               [p(x0,y0,z0), p(x0,y1,z0), p(x0,y1,z1), p(x0,y0,z1)]);
+  };
+  box(-1.6, 1.2, -0.22, 0.22, -0.18, 0.18);                                                     // fuselage
+  const nose = [2.0, 0, 0], ring = [[1.2,-0.22,-0.18], [1.2,0.22,-0.18], [1.2,0.22,0.18], [1.2,-0.22,0.18]];
+  for (let i = 0; i < 4; i++) faces.push([ring[i], ring[(i + 1) % 4], nose]);                   // nose cone
+  faces.push([[0.55,-0.22,0], [0.55,0.22,0], [-0.15,1.9,0], [-0.55,1.9,0], [-0.45,0.22,0], [-0.45,-0.22,0], [-0.55,-1.9,0], [-0.15,-1.9,0]]); // wing
+  faces.push([[-1.15,-0.2,0.05], [-1.15,0.2,0.05], [-1.45,0.75,0.05], [-1.65,0.75,0.05], [-1.6,0.2,0.05], [-1.6,-0.2,0.05], [-1.65,-0.75,0.05], [-1.45,-0.75,0.05]]); // tailplane
+  faces.push([[-1.05,0,0.18], [-1.45,0,0.85], [-1.65,0,0.85], [-1.6,0,0.18]]);                   // fin
+  return faces;
+})();
+
+function drawView() {
+  const { g, w, h } = fit($("view"));
+  const line = (a, b) => { const p = project(a, w, h), q = project(b, w, h); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); };
+
+  // ground: a compass rose below the body
+  g.strokeStyle = css("--ground"); g.lineWidth = 1;
+  for (const radius of [1.5, 3]) {
+    g.beginPath();
+    for (let a = 0; a <= 360; a += 6) {
+      const p = project([radius * Math.cos(a * DEG), radius * Math.sin(a * DEG), -1.4], w, h);
+      a ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]);
+    }
+    g.stroke();
+  }
+  line([-3, 0, -1.4], [3, 0, -1.4]); line([0, -3, -1.4], [0, 3, -1.4]);
+  g.fillStyle = css("--ink-2"); g.font = "12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const [label, p] of [["N", [3.5, 0, -1.4]], ["S", [-3.5, 0, -1.4]], ["W", [0, 3.5, -1.4]], ["E", [0, -3.5, -1.4]]]) {
+    const s = project(p, w, h); g.fillText(label, s[0], s[1]);
+  }
+  if (!state) return;
+
+  // true body: filled faces, far ones first, shaded by how much they face the light
+  const light = unit([-0.3, 0.4, 0.85]), qt = state.truth.q, base = css("--true");
+  const faces = MODEL.map(face => {
+    const world = face.map(v => rotate(qt, v));
+    const normal = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
+    const screen = world.map(v => project(v, w, h));
+    return { screen, depth: screen.reduce((s, p) => s + p[2], 0) / screen.length, shade: Math.abs(dot(normal, light)) };
+  }).sort((a, b) => b.depth - a.depth);
+  for (const f of faces) {
+    g.beginPath(); f.screen.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+    g.fillStyle = base; g.globalAlpha = 0.45 + 0.5 * f.shade; g.fill();
+    g.globalAlpha = 1; g.strokeStyle = css("--surface"); g.lineWidth = 1; g.stroke();
+  }
+
+  // estimates: outlines of the same body, drawn over it
+  g.lineWidth = 2; g.lineJoin = "round";
+  for (const [qe, color] of [[state.madgwick.q, "--mad"], [state.estimate.q, "--est"]]) {
+    g.strokeStyle = css(color);
+    for (const face of MODEL) {
+      g.beginPath();
+      face.forEach((v, i) => { const p = project(rotate(qe, v), w, h); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+      g.closePath(); g.stroke();
+    }
+  }
+}
+
+// ------------------------------------------------------------------ charts
+const charts = [...document.querySelectorAll("canvas[data-chart]")].map(c => ({ canvas: c, key: c.dataset.chart, hover: null }));
+function niceRange(lo, hi, minSpan) {
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+  const step = [1, 2, 5, 10, 15, 30, 45, 90].find(s => (hi - lo) / s <= 5) || 90;
+  return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step };
+}
+function drawChart(c) {
+  const { g, w, h } = fit(c.canvas);
+  const L = 40, R = 10, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
+  const isErr = c.key === "err", i = +c.key;
+  const series = isErr ? [["Mahony", "--est", p => p.err], ["Madgwick", "--mad", p => p.merr]]
+                       : [["True", "--true", p => p.tr[i]], ["Mahony", "--est", p => p.er[i]], ["Madgwick", "--mad", p => p.mr[i]]];
+  let range;
+  if (isErr) range = niceRange(0, Math.max(2, ...history.map(p => Math.max(p.err, p.merr))), 2), range.lo = 0;
+  else if (i === 2) range = { lo: -180, hi: 180, step: 90 };
+  else {
+    const all = history.flatMap(p => [p.tr[i], p.er[i], p.mr[i]]);
+    range = niceRange(Math.min(-5, ...all), Math.max(5, ...all), 10);
+  }
+  const tEnd = state ? state.t : 0;
+  const X = t => L + pw * (1 - (tEnd - t) / WINDOW), Y = v => T + ph * (1 - (v - range.lo) / (range.hi - range.lo));
+
+  g.font = "11px system-ui, sans-serif"; g.fillStyle = css("--ink-2"); g.strokeStyle = css("--rule"); g.lineWidth = 1;
+  g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = range.lo; v <= range.hi + 1e-9; v += range.step) {
+    g.beginPath(); g.moveTo(L, Math.round(Y(v)) + 0.5); g.lineTo(L + pw, Math.round(Y(v)) + 0.5); g.stroke();
+    g.fillText(String(v), L - 6, Y(v));
+  }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let s = 0; s <= WINDOW; s += 5) g.fillText(s ? `−${s} s` : "now", L + pw * (1 - s / WINDOW) - (s ? 0 : 10), T + ph + 5);
+
+  g.lineWidth = 2; g.lineJoin = "round";
+  for (const [, color, get] of series) {
+    g.strokeStyle = css(color); g.beginPath();
+    let prev = null;
+    for (const p of history) {
+      const v = get(p), jump = prev !== null && Math.abs(v - prev) > 180;   // yaw wraps at ±180°
+      (prev === null || jump) ? g.moveTo(X(p.t), Y(v)) : g.lineTo(X(p.t), Y(v));
+      prev = v;
+    }
+    g.stroke();
+  }
+
+  if (c.hover !== null && history.length) {          // crosshair and readout at the nearest sample
+    const t = tEnd - WINDOW * (1 - (c.hover - L) / pw);
+    const p = history.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
+    g.strokeStyle = css("--ink-2"); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(X(p.t), T); g.lineTo(X(p.t), T + ph); g.stroke();
+    for (const [, color, get] of series) {
+      g.beginPath(); g.arc(X(p.t), Y(get(p)), 4, 0, 2 * Math.PI);
+      g.fillStyle = css(color); g.fill(); g.strokeStyle = css("--surface"); g.lineWidth = 2; g.stroke();
+    }
+    const rows = series.map(([name, , get]) => `${name}: <b>${get(p).toFixed(2)}°</b>`);
+    $("tip").innerHTML = `${(tEnd - p.t).toFixed(1)} s ago<br>` + rows.join("<br>");
+  }
+}
+for (const c of charts) {
+  c.canvas.addEventListener("mousemove", e => {
+    const box = c.canvas.getBoundingClientRect(), x = e.clientX - box.left;
+    c.hover = Math.max(40, Math.min(box.width - 10, x));
+    const tip = $("tip"); tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - 150) + "px"; tip.style.top = (e.clientY + 14) + "px";
+  });
+  c.canvas.addEventListener("mouseleave", () => { c.hover = null; $("tip").style.display = "none"; });
+}
+
+// ------------------------------------------------------------------ main loop
+let lastTables = 0;
+function frame(time) {
+  drawView();
+  charts.forEach(drawChart);
+  if (state && time - lastTables > 150) { updateTables(); lastTables = time; }
+  requestAnimationFrame(frame);
+}
+poll();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

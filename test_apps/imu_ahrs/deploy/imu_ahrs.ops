@@ -1,0 +1,123 @@
+// Deployment of the IMU / AHRS test application. Run with run.sh, or
+//   deployer-gnulinux -s imu_ahrs.ops
+//
+//                 .--> imu_a (200 Hz) --sample--.
+//                 |                             |      .--> ahrs (Mahony) ----.
+//   body (1 kHz) -+--> imu_b (800 Hz) --sample--+------+                      +--> monitor
+//        ^        |                             |      '--> madgwick ---------'    (web page)
+//        |        '--> mag   (50 Hz)  --sample--'                                      |
+//        '------------------------------ rate_command ---------------------------------'
+//
+// Both filters get exactly the same samples, so their estimates can be compared.
+
+import("imu_ahrs")
+
+loadComponent("body",    "imu_ahrs::BodySim")
+loadComponent("imu_a",   "imu_ahrs::ImuSim")
+loadComponent("imu_b",   "imu_ahrs::ImuSim")
+loadComponent("mag",     "imu_ahrs::MagSim")
+loadComponent("ahrs",    "imu_ahrs::MahonyAhrs")
+loadComponent("madgwick", "imu_ahrs::MadgwickAhrs")
+loadComponent("monitor", "imu_ahrs::WebMonitor")
+
+// ---- activities: period [s], priority, scheduler
+// body 1 kHz, imu_a 200 Hz, imu_b 800 Hz. The filters have no period: they run
+// when a sample arrives. monitor runs at 100 Hz and is not real-time.
+setActivity("body",    0.001,   90, ORO_SCHED_RT)
+setActivity("imu_a",   0.005,   80, ORO_SCHED_RT)
+setActivity("mag",     0.02,    75, ORO_SCHED_RT)
+setActivity("imu_b",   0.00125, 80, ORO_SCHED_RT)
+setActivity("ahrs",    0.0,     70, ORO_SCHED_RT)
+setActivity("madgwick", 0.0,    70, ORO_SCHED_RT)
+setActivity("monitor", 0.01,     0, ORO_SCHED_OTHER)
+
+// ---- imu_a: slow unit of consumer grade.
+// Noisy gyro with a large bias, wide range and therefore coarse steps.
+imu_a.gyro_noise_dps     = 0.15
+imu_a.gyro_bias_dps      = array(0.8, -1.1, 0.5)
+imu_a.gyro_bias_walk_dps = 0.01
+imu_a.gyro_range_dps     = 2000.0
+imu_a.accel_noise        = 0.04
+imu_a.accel_bias         = array(0.12, -0.08, 0.15)
+imu_a.accel_range_g      = 16.0
+imu_a.seed               = 11
+
+// ---- imu_b: fast unit of industrial grade.
+// Quiet gyro with a small bias and a narrow range.
+imu_b.gyro_noise_dps     = 0.04
+imu_b.gyro_bias_dps      = array(0.10, -0.15, 0.08)
+imu_b.gyro_bias_walk_dps = 0.002
+imu_b.gyro_range_dps     = 500.0
+imu_b.accel_noise        = 0.015
+imu_b.accel_bias         = array(0.02, 0.03, -0.02)
+imu_b.accel_range_g      = 8.0
+imu_b.seed               = 22
+
+// ---- mag: magnetometer on a slow bus. 50 Hz, some offset left after
+// calibration, and every reading is delivered one period (20 ms) after it was
+// taken.
+mag.noise_ut        = 0.6
+mag.bias_ut         = array(0.8, -0.5, 0.3)
+mag.field_ut        = 48.0
+mag.inclination_deg = 62.0
+mag.delay_periods   = 1
+mag.seed            = 33
+
+// ---- filters
+ahrs.kp = 1.0
+ahrs.ki = 0.05
+madgwick.beta = 0.1
+madgwick.zeta = 0.01
+madgwick.expected_hz = 0.0
+// event-driven: no nominal rate; its status then reports the longest gap between updates
+ahrs.expected_hz = 0.0
+
+// ---- data flow: every reader gets the newest sample
+var ConnPolicy latest
+connect("body.state",    "imu_a.body_state",      latest)
+connect("body.state",    "imu_b.body_state",      latest)
+connect("body.state",    "mag.body_state",        latest)
+connect("imu_a.sample",  "ahrs.imu_a",            latest)
+connect("imu_b.sample",  "ahrs.imu_b",            latest)
+connect("imu_a.sample",  "madgwick.imu_a",        latest)
+connect("imu_b.sample",  "madgwick.imu_b",        latest)
+connect("mag.sample",    "ahrs.mag",              latest)
+connect("mag.sample",    "madgwick.mag",          latest)
+connect("monitor.rate_command", "body.rate_command", latest)
+
+connect("body.state",    "monitor.body_state",    latest)
+connect("imu_a.sample",  "monitor.imu_a",         latest)
+connect("imu_b.sample",  "monitor.imu_b",         latest)
+connect("mag.sample",    "monitor.mag",           latest)
+connect("ahrs.estimate", "monitor.estimate",      latest)
+connect("madgwick.estimate", "monitor.estimate_madgwick", latest)
+connect("body.status",   "monitor.status_body",   latest)
+connect("imu_a.status",  "monitor.status_imu_a",  latest)
+connect("imu_b.status",  "monitor.status_imu_b",  latest)
+connect("mag.status",    "monitor.status_mag",    latest)
+connect("ahrs.status",   "monitor.status_ahrs",   latest)
+connect("madgwick.status", "monitor.status_madgwick", latest)
+
+// the monitor starts and stops the IMUs and calls operations of body and the filters
+connectPeers("monitor", "body")
+connectPeers("monitor", "imu_a")
+connectPeers("monitor", "imu_b")
+connectPeers("monitor", "mag")
+connectPeers("monitor", "ahrs")
+connectPeers("monitor", "madgwick")
+
+body.configure()
+imu_a.configure()
+imu_b.configure()
+mag.configure()
+ahrs.configure()
+madgwick.configure()
+monitor.configure()
+
+ahrs.start()
+madgwick.start()
+imu_a.start()
+imu_b.start()
+mag.start()
+body.start()
+monitor.start()
