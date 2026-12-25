@@ -1,0 +1,5 @@
+// Deployment of the processor process. Run with:
+//   deployer-corba-gnulinux --DeployerName processor_deployer -s processor.ops
+import("mig_test")
+loadComponent("processor", "MigTest::Processor")
+server("processor", true)

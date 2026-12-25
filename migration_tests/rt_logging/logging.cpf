@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM "cpf.dtd">
+<!-- Category 'mig.test' logs at info level to the component 'appender'. -->
+<properties>
+  <struct name="Levels" type="PropertyBag">
+    <simple name="mig.test" type="string"><value>info</value></simple>
+  </struct>
+  <struct name="Appenders" type="PropertyBag">
+    <simple name="mig.test" type="string"><value>appender</value></simple>
+  </struct>
+</properties>

@@ -1,0 +1,28 @@
+// Real-time logging test: emitter -> LoggingService -> FileAppender -> rt.log
+// Run from the directory that holds logging.cpf:
+//   deployer-gnulinux -s logging.ops
+import("ocl")
+import("mig_test_logging")
+
+loadComponent("appender", "OCL::logging::FileAppender")
+setActivity("appender", 0.02, 0, ORO_SCHED_OTHER)
+appender.Filename = "rt.log"
+appender.LayoutName = "pattern"
+appender.LayoutPattern = "%p %c %m%n"
+appender.MaxEventsPerCycle = 10
+
+loadComponent("logsvc", "OCL::logging::LoggingService")
+setActivity("logsvc", 0.1, 0, ORO_SCHED_OTHER)
+addPeer("logsvc", "appender")
+loadService("logsvc", "marshalling")
+logsvc.marshalling.loadProperties("logging.cpf")
+
+logsvc.configure()
+logsvc.start()
+appender.configure()
+appender.start()
+
+loadComponent("emitter", "MigTest::LogEmitter")
+emitter.start()
+emitter.emit("first message")
+emitter.emit("second message")

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM "cpf.dtd">
+<!-- Producer -> Processor -> Consumer in one process, described declaratively.
+     Used by deploy_xml_test.lua through the Deployer's kickStart(). -->
+<properties>
+  <simple name="Import" type="string"><value>mig_test</value></simple>
+
+  <struct name="producer" type="MigTest::Producer">
+    <struct name="Activity" type="Activity">
+      <simple name="Period" type="double"><value>0.01</value></simple>
+      <simple name="Priority" type="long"><value>0</value></simple>
+      <simple name="Scheduler" type="string"><value>ORO_SCHED_OTHER</value></simple>
+    </struct>
+    <simple name="AutoConf" type="boolean"><value>1</value></simple>
+    <simple name="AutoStart" type="boolean"><value>1</value></simple>
+    <struct name="Properties" type="PropertyBag">
+      <simple name="step" type="double"><value>2</value></simple>
+      <simple name="label" type="string"><value>xml</value></simple>
+    </struct>
+    <struct name="Ports" type="PropertyBag">
+      <simple name="value" type="string"><value>raw</value></simple>
+      <simple name="text" type="string"><value>raw_text</value></simple>
+    </struct>
+  </struct>
+
+  <struct name="processor" type="MigTest::Processor">
+    <simple name="AutoConf" type="boolean"><value>1</value></simple>
+    <simple name="AutoStart" type="boolean"><value>1</value></simple>
+    <struct name="Properties" type="PropertyBag">
+      <simple name="gain" type="double"><value>5</value></simple>
+    </struct>
+    <struct name="Ports" type="PropertyBag">
+      <simple name="in" type="string"><value>raw</value></simple>
+      <simple name="text_in" type="string"><value>raw_text</value></simple>
+      <simple name="out" type="string"><value>scaled</value></simple>
+      <simple name="text_out" type="string"><value>scaled_text</value></simple>
+    </struct>
+  </struct>
+
+  <struct name="consumer" type="MigTest::Consumer">
+    <simple name="AutoConf" type="boolean"><value>1</value></simple>
+    <simple name="AutoStart" type="boolean"><value>1</value></simple>
+    <struct name="Peers" type="PropertyBag">
+      <simple type="string"><value>processor</value></simple>
+    </struct>
+    <struct name="Ports" type="PropertyBag">
+      <simple name="in" type="string"><value>scaled</value></simple>
+      <simple name="text_in" type="string"><value>scaled_text</value></simple>
+    </struct>
+  </struct>
+
+  <struct name="raw" type="ConnPolicy">
+    <simple name="type" type="long"><value>1</value></simple>
+    <simple name="size" type="long"><value>32</value></simple>
+  </struct>
+  <struct name="raw_text" type="ConnPolicy">
+    <simple name="type" type="long"><value>1</value></simple>
+    <simple name="size" type="long"><value>32</value></simple>
+  </struct>
+  <struct name="scaled" type="ConnPolicy">
+    <simple name="type" type="long"><value>1</value></simple>
+    <simple name="size" type="long"><value>32</value></simple>
+  </struct>
+  <struct name="scaled_text" type="ConnPolicy">
+    <simple name="type" type="long"><value>1</value></simple>
+    <simple name="size" type="long"><value>32</value></simple>
+  </struct>
+</properties>

@@ -1,0 +1,6 @@
+// Server side of the CORBA part of typegen_test.lua. Run with:
+//   deployer-corba-gnulinux --DeployerName typegen_sink_deployer -s sink.ops
+import("mig_types")
+loadComponent("remote_sink", "mig_types::SampleSink")
+remote_sink.start()
+server("remote_sink", true)
