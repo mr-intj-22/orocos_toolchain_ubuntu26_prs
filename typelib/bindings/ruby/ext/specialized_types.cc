@@ -606,7 +606,7 @@ static VALUE vector_contained_memory_id(VALUE self)
     std::vector<uint8_t> const* vector = reinterpret_cast<std::vector<uint8_t>*>(container_v.getData());
     if (vector->empty())
         return Qnil;
-    return ULL2NUM(reinterpret_cast<uint64_t>(&(*vector)[0]));
+    return ULL2NUM(reinterpret_cast<uint64_t>(vector->data()));
 }
 
 /*
@@ -641,7 +641,7 @@ static VALUE vector_raw_memcpy(VALUE self,VALUE _source,VALUE _size)
     std::vector<uint8_t> *vector = reinterpret_cast<std::vector<uint8_t>*>(container_v.getData());
     const void *source = reinterpret_cast<const void*>(NUM2ULL(_source));
     vector->resize(size);
-    memcpy(&(*vector)[0],source,size);
+    memcpy(vector->data(),source,size);
     return Qnil;
 }
 
